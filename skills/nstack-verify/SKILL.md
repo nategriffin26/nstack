@@ -1,6 +1,6 @@
 ---
 name: nstack-verify
-description: "Prove work runs where Nate will use it, and audit numbers before they decide anything. Read when proof needs more than unit tests (phone or Mac app, deploy, render, real data), before reporting or acting on a speed, metric, eval, or cost number, or when speed is the goal."
+description: "Prove work runs where Nate will use it, fuzz code that takes outside input, and audit numbers. Read when proof needs more than unit tests (phone or Mac app, deploy, render, real data), when a validator, parser or guard needs property or fuzz checks, before reporting or acting on a speed, metric, eval, or cost number, or when speed is the goal."
 ---
 
 # nstack verify
@@ -23,6 +23,16 @@ Inspect every touched screen or output in every state beside Nate's pick and fix
 - Never edit a test, fixture, snapshot, or verifier to make it pass. If a check itself is wrong, fix it explicitly on its own and say why.
 - When something looks broken, rule out the observer (polling lag, stale build, wrong target), stale state, and infrastructure before changing product code.
 - Monitor long-running jobs by progress and errors, not exit code alone.
+
+## Property and fuzz checks
+
+Code that takes input from outside the process (API validators, parsers, importers, command guards, speech or text matchers) gets a property check with generated inputs, because example tests cover only the inputs someone thought of. On 2026-11-28 a ten-minute harness on an entry-logging server's validation found three server errors its tests missed; one (a start time past year 275760) is accepted, stored, and then fails every later full sync until the row is repaired by hand.
+
+- Write the property first: whatever is accepted can be read back and written back unchanged; rejected input gets the rejection error (a 400, never a 500); a guard refuses every input built to do what it forbids; nothing throws or hangs. A crash-only check misses wrong state.
+- Generate what callers can really send: every JSON type in every field, numbers at and past the platform's limits (Date range, integer size), and prototype names (`constructor`, `__proto__`, `toString`) as keys and enum values.
+- Use the language's property-test library in the repo's own test runner (fast-check for TypeScript, Hypothesis for Python): it found the worst of those bugs in 14 ms with a shrunk counterexample, with no Docker. Reach for STITCH++ (Docker; install exactly the `stitch_version` its `stitch.toml` pins) only when bugs need sequences of calls on stateful objects, or for C, C++, Swift or Objective-C code where its sanitizers catch memory errors.
+- A failing input is a product bug only once it fails on the real program (the local server, the app) or breaks a promise the code makes. A generator that builds wrong examples is a harness bug: all ten of the first failures against a shell-command guard were.
+- Commit the property test beside the code, naming the bug it catches. A STITCH++ harness commits as its project folder (`stitch.toml`, `Dockerfile`, `harness/`) without `.stitch/`; in CI, run `stitch fuzz --secs 300 --foreground` and fail the job when `stitch crashes --json | jq '.buckets | length'` is above 0, because `stitch fuzz` exits 0 even when it found crashes.
 
 ## Auditing numbers
 
