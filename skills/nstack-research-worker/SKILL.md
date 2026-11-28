@@ -19,7 +19,7 @@ Every search and read goes through `web` (on PATH; `web <cmd> -h` lists flags) w
 
 ### X, Reddit, Hacker News, YouTube, LinkedIn, App Store
 
-These commands run rsrc on its public routes. Each answer is saved as one page and logged under every post, comment or review URL in it, so those URLs count as read; `web <channel> <action> --help` lists the flags.
+These commands run rsrc. Each answer is saved as one page and logged under every post, comment or review URL in it, so those URLs count as read; `web <channel> <action> --help` lists the flags.
 
 | Question | Command |
 | --- | --- |
@@ -27,7 +27,9 @@ These commands run rsrc on its public routes. Each answer is saved as one page a
 | an author's self-thread on X | `web x thread <post url>` |
 | replies to an X post | `web x replies <post url> [--rank likes\|recency] [--limit N]` |
 | who an X account is and what it posts | `web x timeline <handle> [--limit N]` |
-| one Reddit thread, or a comment and its replies | `web reddit <thread or comment url> [--comments N]` |
+| what people on X say about a topic | `web x search "<query>" [--since YYYY-MM-DD] [--limit N]` |
+| one Reddit thread, or a comment and its replies | `web reddit <thread or comment url> [--comments N] [--backend ego-browser]` |
+| what people on Reddit say about a topic | `web reddit search "<query>" [--subreddit S] [--time week] [--limit N] [--with-comments N]` |
 | Hacker News stories on a topic | `web hn search "<query>" --since YYYY-MM-DD` |
 | one Hacker News thread | `web hn read <url or id> [--comments N]` |
 | YouTube videos on a topic | `web youtube search "<query>"` |
@@ -37,12 +39,12 @@ These commands run rsrc on its public routes. Each answer is saved as one page a
 
 - The `search` commands are logged as searches: their items are leads. Read the thread or video before you cite it.
 - Cite only URLs these commands returned. An x.com URL from anywhere else (a page, a search result, another model) gets `web read` before you quote or count it.
-- Reddit reads come from the Arctic Shift archive. The page's `note:` lines give the capture time: quote scores and comment counts as of then. A thread too new for the archive returns `not_found`; `web read` its URL for the live page, which holds only the top slice of comments.
+- Reddit reads come from the Arctic Shift archive by default. The page's `note:` lines give the capture time: quote scores and comment counts as of then. For a thread too new for the archive (`not_found`) or when live counts matter, add `--backend ego-browser`. That flag and `web reddit search` run in the Ego Lite browser, signed in to Nate's Reddit account; Ego Lite must be running, so a `config` error naming ego-browser or Ego Lite goes to the orchestrator. Keep the volume low: per question, at most 3 searches and 5 live thread reads. Search results carry snippets only; read the thread before citing it.
 - YouTube: read the `transcript:` line before quoting words. `ok` or `partial` (rerun with a larger `--words`) has words; `youtube-automatic` captions get names and terms wrong, so say so. Any other status means no transcript: cite the video, not its words. Cite a moment as `https://youtu.be/<id>?t=<M>m<S>s`.
 - X posts list their photos and videos as `media:` lines. When a post's point is in media you did not open, say so.
 - App Store reviews are dated customer examples; Apple's feed lags a day or two and its completeness is unknown, so never turn them into a complaint rate.
 - Errors: `rate_limited` or `blocked` (exit 1) means stop that source for the rest of the assignment and record it in toolHealth: never retry or route around it. `config` goes to the orchestrator as printed; never fix setup yourself. `upstream_error`, `network_error` and `timeout` exit 75: rerun once.
-- Not available: Reddit search and signed-in X, which act as Nate's accounts. `web x search` uses only the public route, down (HTTP 503) since 2026-11-19. Find Reddit threads with `web search "<topic>" --site reddit.com --provider tinyfish` (Exa returns nothing for reddit.com). For X search, `xurl` (X API v2; each post returned bills Nate's credits, so 10 to 20 per call): always `tweet.fields=created_at,public_metrics,note_tweet&expansions=author_id&user.fields=username`; recent search covers about 7 days. Then `web read` each post you cite.
+- X never uses a session: Nate's X account is his public brand. `web x search` tries rsrc's public route first; while that route is down (HTTP 503 since 2026-11-19) it searches the X API through xurl, which covers the last 7 days and bills Nate's X credits $0.005 per post returned, at least 10 posts per call (a 20-post search costs $0.10). Ask for the posts you need, not 100. Its results link to `x.com/i/status/<id>`; `web read` each one you cite.
 
 ### Walls and exit codes
 

@@ -31,14 +31,14 @@ web search "<query>" [--type paper|news|github|pdf|company|people|financial] [--
                      [--exclude a.com] [--after|--before YYYY-MM-DD] [--recency day|week|month|year] [--limit N] [--deep]
 web read <url>... [--grep REGEX] [--fresh]     TinyFish, then Exa, then Wayback (X posts through rsrc); full page saved, header gives its path
 web github <owner>/<repo> [path] [--tree --filter X] [--grep REGEX]
-web x thread|replies|timeline <post-url|handle>   web reddit <thread-url>   web hn search|read   web youtube search|read
+web x thread|replies|timeline|search   web reddit <thread-url> | search "<q>"   web hn search|read   web youtube search|read
 web linkedin read <post-url>   web appstore search|read
 web prior "<question>"   web save <run-dir>   web check <run-dir|file>   web digest <run-dir>   web log --lane L
 ```
 
 Search is Exa with highlights, about a second; when Exa fails it tries the next provider in its order by itself (TinyFish, then Brave, Serper and Parallel where their keys are set) and names the one that answered. In a Dig, Wave or Trail pass `--lane <run-slug>/<Lane>` on every call so the log ties each read to the run; a Look up needs no lane. Pages nothing else reaches: `browser`.
 
-What people say on X, Reddit, Hacker News, YouTube, LinkedIn and in App Store reviews, which search engines cover poorly, comes through the `web x|reddit|hn|youtube|linkedin|appstore` commands. They run [rsrc](https://github.com/SamuelZ12/research-sources) on its public routes and log each post, comment, transcript or review as a read, so `web check` accepts it; the worker field guide says which command answers which question. Not available: Reddit search and signed-in X, which act as Nate's accounts on sites whose terms restrict automated access. X's public search route has returned HTTP 503 since 2026-11-19, so X search runs on `xurl`, which bills Nate's X credits, and each post it finds is read with `web read` before it is cited.
+What people say on X, Reddit, Hacker News, YouTube, LinkedIn and in App Store reviews, which search engines cover poorly, comes through the `web x|reddit|hn|youtube|linkedin|appstore` commands. They run [rsrc](https://github.com/SamuelZ12/research-sources) and log each post, comment, transcript or review as a read, so `web check` accepts it; the worker field guide says which command answers which question. Reddit search and live Reddit reads run in the Ego Lite browser signed in to Nate's Reddit account, which must be running. X never uses Nate's session: `web x search` falls back from rsrc's public route (HTTP 503 since 2026-11-19) to the X API through xurl, billed to his X credits at $0.005 per post returned; its results are leads, read with `web read` before they are cited.
 
 Code questions, cheapest first: the library's `llms.txt` or docs page (`web read`), its source (`web github … --grep`), `web search --type github`, DeepWiki for an unfamiliar repo. Skip the lookup for stable APIs you know well: retrieval helps rare APIs and can hurt common ones. Read the docs for the version the project pins and code against what is installed. A newer release is usually worth taking (fixes, features, new capability): name what it brings and offer the upgrade under Needs Nate in the report, with upgrading as your default; never upgrade silently mid-task.
 

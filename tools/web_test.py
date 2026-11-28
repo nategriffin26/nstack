@@ -706,27 +706,58 @@ class Rsrc(WebCase):
         ok = self.db().execute("SELECT url FROM pages WHERE status='ok'").fetchall()
         self.assertEqual(ok, [(got,)])
 
-    def test_signed_in_backends_are_never_used(self):
-        """Bug risk: rsrc picks a connected Chrome, X cookies or Ego Lite on its own, acting
-        as Nate's account; web must pin the public route, refuse the session-only commands, and
-        catch the abbreviated flags rsrc's argparse accepts (--back) and operands after `--`."""
+    def test_x_sessions_are_never_used_and_reddit_goes_through_ego(self):
+        """Bug risk: rsrc picks a connected Chrome or X cookies on its own, acting as Nate's X
+        account (his public brand); web must pin X to the public route, catch the abbreviated
+        flags rsrc's argparse accepts (--back) and operands after `--`, and let Reddit use Ego
+        Lite (his call, 2026-11-28) for search and live reads."""
         env = self.fake_rsrc({"*": envelope("x", "search", {"query": "q"}, [])})
         thread = "https://www.reddit.com/r/s/comments/abc123/title/"
-        self.assertEqual(self.web("x", "search", "q", env_extra=env).returncode, 0)
-        self.assertEqual(self.web("x", "timeline", "alice", env_extra=env).returncode, 0)
-        self.assertEqual(self.web("reddit", thread, env_extra=env).returncode, 0)
-        self.assertEqual(self.web("x", "search", "--", "--help", env_extra=env).returncode, 0)
-        for refused in (("x", "timeline", "alice", "--backend", "x-chrome"), ("reddit", "search", "q"),
-                        ("x", "connect"), ("reddit", thread, "--backend=ego-browser"),
+        for allowed in (("x", "search", "q"), ("x", "timeline", "alice"), ("reddit", thread),
+                        ("x", "search", "--", "--help"), ("reddit", "search", "q"),
+                        ("reddit", thread, "--backend", "ego-browser")):
+            self.assertEqual(self.web(*allowed, env_extra=env).returncode, 0, allowed)
+        for refused in (("x", "timeline", "alice", "--backend", "x-chrome"), ("x", "connect"),
                         ("x", "search", "q", "--backend", "fxtwitter", "--back", "x-chrome"),
-                        ("reddit", thread, "--b=ego-browser")):
+                        ("x", "search", "q", "--b=x-graphql")):
             p = self.web(*refused, env_extra=env)
             self.assertEqual(p.returncode, 1, refused)
             self.assertIn("acts as Nate's account", p.stderr)
         self.assertEqual(self.rsrc_calls(), [["x", "search", "--backend", "fxtwitter", "q"],
                                              ["x", "timeline", "--backend", "fxtwitter", "alice"],
                                              ["reddit", "read", "--backend", "arctic-shift", thread],
-                                             ["x", "search", "--backend", "fxtwitter", "--", "--help"]])
+                                             ["x", "search", "--backend", "fxtwitter", "--", "--help"],
+                                             ["reddit", "search", "q"],
+                                             ["reddit", "read", thread, "--backend", "ego-browser"]])
+
+    def test_x_search_outage_falls_back_to_the_x_api_as_a_search(self):
+        """Bug: rsrc's public X search has answered HTTP 503 since 2026-11-19, so `web x search`
+        found nothing; the X API fallback must log a search (leads, not reads) and stop on a rate limit."""
+        env = self.fake_rsrc({"x search": envelope("x", "search", {"query": "q"}, [],
+                                                   error={"code": "upstream_error", "message": "HTTP 503"})})
+        xurl, body = os.path.join(self.home, "xurl"), os.path.join(self.home, "xurl.json")
+        with open(xurl, "w") as fh:
+            fh.write(f"#!{sys.executable}\nimport os, sys\nprint(open(os.environ['FAKE_XURL_BODY']).read())\n")
+        os.chmod(xurl, 0o755)
+        env |= {"WEB_XURL_BIN": xurl, "FAKE_XURL_BODY": body}
+        with open(body, "w") as fh:
+            json.dump({"data": [{"id": "42", "author_id": "7", "created_at": "2026-11-28T16:11:55.000Z",
+                                 "text": "short", "note_tweet": {"text": "the full long post"},
+                                 "public_metrics": {"like_count": 3}}], "meta": {"result_count": 1}}, fh)
+        p = self.web("x", "search", "q", "--limit", "5", "--lane", "t", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("https://x.com/i/status/42", p.stdout)
+        self.assertIn("the full long post", p.stdout)
+        self.assertIn("$0.005", p.stderr)
+        db = self.db()
+        (provider, n, params), = db.execute("SELECT provider, n, params FROM queries").fetchall()
+        self.assertEqual((provider, n, json.loads(params)["backend"]), ("x", 1, "xurl"))
+        self.assertEqual(db.execute("SELECT count(*) FROM pages").fetchone(), (0,))
+        with open(body, "w") as fh:
+            json.dump({"title": "Too Many Requests", "status": 429, "detail": "Too Many Requests"}, fh)
+        p = self.web("x", "search", "q", env_extra=env)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("never retry", p.stderr)
 
     def test_a_later_answer_keeps_the_earlier_evidence(self):
         """Bug: a second `web x timeline alice` rewrote the stored page, so a post only the

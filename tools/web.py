@@ -6,7 +6,7 @@
   web read <url>... [--grep REGEX] [--context N] [--max-chars N] [--fresh] [--no-archive] [--json]
   web github <owner>/<repo> [<path>] [--ref R] [--tree] [--filter S] [--grep REGEX]
   web x read|thread|replies|timeline|search <url|id|handle|query> [rsrc flags]
-  web reddit <thread-or-comment-url> [--comments N]
+  web reddit <thread-or-comment-url> [--comments N] [--backend ego-browser]   web reddit search "<query>"
   web hn search|read ...   web youtube search|read ...   web linkedin read <url>   web appstore search|read ...
   web check <run-dir | dossier.json | note.md | MAP.md>
   web digest <run-dir | dossier.json> [--claims A-B]
@@ -1165,17 +1165,17 @@ def run_read(a: argparse.Namespace) -> int:
 # rsrc (github.com/SamuelZ12/research-sources) reads X, Reddit, Hacker News, YouTube,
 # LinkedIn and the App Store, which search engines and page fetchers cover poorly. web
 # runs it, saves each answer as one page and logs that page under every item URL in it,
-# so those reads count toward the read floor like any other. Its signed-in backends
-# (X cookies or Chrome, Ego Lite for Reddit) act as Nate's own accounts, so web never
-# selects them: X search and Reddit search, which need one, are refused or left to fail.
+# so those reads count toward the read floor like any other. Reddit may use the Ego Lite
+# browser signed in to Nate's Reddit account (his call, 2026-11-28); X never
+# uses a session, because his X account is his public brand, so X search falls back to the
+# official API through xurl instead.
 
-RSRC_ACTIONS = {"x": ("read", "thread", "replies", "timeline", "search"), "reddit": ("read",),
+RSRC_ACTIONS = {"x": ("read", "thread", "replies", "timeline", "search"), "reddit": ("read", "search"),
                 "hn": ("search", "read"), "youtube": ("search", "read"), "linkedin": ("read",),
                 "appstore": ("search", "read")}
-RSRC_PUBLIC_BACKEND = {"x": "fxtwitter", "reddit": "arctic-shift"}
-RSRC_PINNED = {("x", "search"), ("x", "timeline"), ("reddit", "read")}   # default to a session when one exists
-RSRC_SESSION_ONLY = {("x", "connect"): "`x connect` signs in to X",
-                     ("reddit", "search"): "Reddit search needs a signed-in Ego Lite browser"}
+RSRC_BACKENDS = {"x": ("fxtwitter",), "reddit": ("arctic-shift", "ego-browser")}   # allowed; the first is the default
+RSRC_PINNED = {("x", "search"), ("x", "timeline"), ("reddit", "read")}   # rsrc would pick a session or Ego by itself
+RSRC_SESSION_ONLY = {("x", "connect"): "`x connect` signs in to X"}
 RSRC_RETRYABLE = ("upstream_error", "network_error", "timeout")
 RSRC_ADVICE = {
     "rate_limited": "stop using this source for the rest of the run; never retry or route around it",
@@ -1213,6 +1213,63 @@ def rsrc_run(channel: str, args: list[str]) -> dict:
     return env
 
 
+XURL_POST_COST = 0.005   # USD per post returned (docs.x.com/x-api/getting-started/pricing, 2026-11-28)
+
+
+def xurl_search(args: list[str]) -> dict:
+    """`x search` through the X API's recent search (last 7 days), as an rsrc envelope. It asks
+    for no user expansion, which bills $0.010 per author on top of $0.005 per post; items link
+    to x.com/i/status/<id>, and `web read` of one gives its author."""
+    p = argparse.ArgumentParser(prog="web x search", add_help=False, allow_abbrev=False)
+    p.add_argument("query")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--since")
+    p.add_argument("--until")
+    p.add_argument("--top", action="store_true")
+    for ignored in ("--backend", "--per-window", "--window-days", "--max-requests"):
+        p.add_argument(ignored)   # rsrc's paging flags; the API pages by itself
+    o = p.parse_args([t for t in args[1:] if t != "--"])
+    params = {"query": o.query, "max_results": min(100, max(10, o.limit)),
+              "tweet.fields": "created_at,public_metrics,note_tweet,author_id"}
+    if o.since:
+        params["start_time"] = f"{o.since}T00:00:00Z"
+    if o.until:
+        params["end_time"] = f"{o.until}T00:00:00Z"
+    if o.top:
+        params["sort_order"] = "relevancy"
+    exe = os.environ.get("WEB_XURL_BIN") or shutil.which("xurl")
+    if not exe:
+        raise Fatal("xurl is not installed, and rsrc's public X search is down")
+    proc = subprocess.run([exe, "/2/tweets/search/recent?" + urllib.parse.urlencode(params)],
+                          capture_output=True, text=True)
+    inp = {"query": o.query, "since": o.since, "until": o.until, "limit": o.limit, "backend": "xurl"}
+    env = {"input": inp, "backend": "xurl", "items": [], "meta": {"notes": []}, "error": None}
+    try:
+        body = json.loads(proc.stdout)
+    except ValueError:
+        env["error"] = {"code": "upstream_error", "message": f"xurl printed no JSON: {(proc.stderr or proc.stdout)[-200:]}"}
+        return env
+    if "data" not in body and (body.get("errors") or body.get("title")):
+        status = body.get("status")
+        code = ("rate_limited" if status == 429 or body.get("title") == "Too Many Requests"
+                else "usage" if body.get("title") == "Invalid Request" else "upstream_error")
+        detail = "; ".join(str(e.get("message")) for e in body.get("errors") or [] if isinstance(e, dict))
+        env["error"] = {"code": code, "message": f"X API: {body.get('title')}: {detail or body.get('detail')}"}
+        return env
+    for t in (body.get("data") or [])[: o.limit]:
+        m = t.get("public_metrics") or {}
+        env["items"].append({
+            "id": t["id"], "url": f"https://x.com/i/status/{t['id']}", "title": None,
+            "author": f"user id {t.get('author_id')}", "published_at": t.get("created_at"),
+            "text": (t.get("note_tweet") or {}).get("text") or t.get("text"), "source": "x-api",
+            "engagement": {"likes": m.get("like_count"), "reposts": m.get("retweet_count"),
+                           "replies": m.get("reply_count"), "quotes": m.get("quote_count")}, "raw": {}})
+    n = len(body.get("data") or [])
+    env["meta"]["notes"].append(f"X API recent search, last 7 days: {n} posts billed to Nate's X credits "
+                                f"at ${XURL_POST_COST} each (${n * XURL_POST_COST:.3f})")
+    return env
+
+
 def rsrc_args(channel: str, args: list[str]) -> list[str]:
     """Validated rsrc arguments, pinned to the public backend where rsrc would pick a session."""
     if channel == "reddit" and args and args[0] not in ("read", "search"):
@@ -1223,18 +1280,18 @@ def rsrc_args(channel: str, args: list[str]) -> list[str]:
                     f"web reads only through public routes")
     if action not in RSRC_ACTIONS[channel]:
         raise Fatal(f"web {channel} expects {' | '.join(RSRC_ACTIONS[channel])}, got {action!r}")
-    public = RSRC_PUBLIC_BACKEND.get(channel)
+    allowed = RSRC_BACKENDS.get(channel, ())
     # rsrc's argparse takes any unambiguous prefix (--back, --b=...) as --backend, and the last
     # one given wins; after `--` everything is an operand.
     opts = args[1:args.index("--")] if "--" in args else args[1:]
     given = [t.split("=", 1)[1] if "=" in t else (opts[i + 1] if i + 1 < len(opts) else "")
              for i, t in enumerate(opts)
              if len(t.split("=", 1)[0]) > 2 and "--backend".startswith(t.split("=", 1)[0])]
-    if public and any(g != public for g in given):
-        raise Fatal(f"--backend {next(g for g in given if g != public)} is a signed-in route that acts as "
-                    f"Nate's account; web {channel} uses only {public}")
+    if allowed and any(g not in allowed for g in given):
+        raise Fatal(f"--backend {next(g for g in given if g not in allowed)} is a signed-in route that acts as "
+                    f"Nate's account; web {channel} uses only {', '.join(allowed)}")
     if (channel, action) in RSRC_PINNED and not given:
-        args = [action, "--backend", public, *args[1:]]
+        args = [action, "--backend", allowed[0], *args[1:]]
     return args
 
 
@@ -1369,12 +1426,17 @@ def run_rsrc(a: argparse.Namespace) -> int:
         return subprocess.run([rsrc_exe(), channel, *action, "--help"]).returncode
     args = rsrc_args(channel, rest)
     env = rsrc_run(channel, args)
+    err = env.get("error") or {}
+    if (channel, args[0]) == ("x", "search") and not env.get("items") and err.get("code") in RSRC_RETRYABLE:
+        note(f"rsrc x search {err['code']}: {err.get('message')}; searching through the X API (xurl), "
+             f"billed ${XURL_POST_COST} per post returned")
+        env = xurl_search(args)
     saved = rsrc_record(channel, args, env)
     items = [i for i in env.get("items") or [] if isinstance(i, dict)]
     meta = env.get("meta") or {}
     if args[0] == "search" and (items or not env.get("error")):
         query = (env.get("input") or {}).get("query")
-        print(f"{len(items)} results for {query!r} · via rsrc {channel} ({env.get('backend') or '?'}); "
+        print(f"{len(items)} results for {query!r} · via {channel} search ({env.get('backend') or '?'}); "
               f"leads to read, not evidence")
         for n in meta.get("notes") or []:
             print(f"note: {n}")
@@ -2748,8 +2810,8 @@ def build_parser() -> argparse.ArgumentParser:
     f.set_defaults(func=run_read)
 
     channel_help = {
-        "x": "X posts: read, thread, replies, timeline, and search on the public route only",
-        "reddit": "a Reddit thread or comment from the Arctic Shift archive",
+        "x": "X posts: read, thread, replies, timeline; search (public route, else the paid X API via xurl)",
+        "reddit": "Reddit: read a thread or comment (archive; live with --backend ego-browser), search via Ego Lite",
         "hn": "Hacker News: search stories, read a thread with its comments",
         "youtube": "YouTube: search videos, read a video's details and timestamped transcript",
         "linkedin": "a public LinkedIn post and its comments",
