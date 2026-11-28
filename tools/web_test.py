@@ -603,5 +603,179 @@ class RateGate(WebCase):
         self.assertEqual(load, {kid["test-a"]: 29, kid["test-b"]: 29})
 
 
+FAKE_RSRC = """#!{python}
+import json, os, sys
+with open(os.environ["FAKE_RSRC_LOG"], "a") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\\n")
+with open(os.environ["FAKE_RSRC_ENVS"]) as fh:
+    envs = json.load(fh)
+env = next(envs[k] for k in (" ".join(sys.argv[1:]), " ".join(sys.argv[1:3]), "*") if k in envs)
+print(json.dumps(env))
+sys.exit(1 if env["error"] else 0 if env["items"] else 66)
+"""
+
+
+def envelope(channel: str, action: str, inp: dict, items: list[dict], backend: str = "fxtwitter",
+             error: dict | None = None) -> dict:
+    """rsrc's JSON envelope, in the shape rsrc 0.1.0 printed on 2026-11-28."""
+    return {"ok": error is None, "channel": channel, "action": action, "input": inp, "backend": backend,
+            "items": items, "meta": {"attempts": [], "sources": {}, "rejected": [], "failed": [],
+                                     "truncated": None, "notes": []}, "error": error}
+
+
+def item(url: str, text: str | None, title: str | None = None) -> dict:
+    return {"id": url.rsplit("/", 1)[-1], "url": url, "title": title, "author": "alice",
+            "published_at": "2026-11-27T15:49:37Z", "text": text, "source": "fxtwitter",
+            "engagement": {"likes": 3}, "raw": {}}
+
+
+class Rsrc(WebCase):
+    make_run = LaneScoping.make_run
+    POST = "https://x.com/alice/status/100"
+    NOTE = "# Q\nDig · as of 2026-11-28 · new-run-2026-10\n{body}\n## Sources\n{sources}\n"
+
+    def fake_rsrc(self, envs: dict[str, dict]) -> dict:
+        """A stand-in rsrc that prints the envelope for its arguments and logs each call."""
+        script, envs_path = os.path.join(self.home, "rsrc"), os.path.join(self.home, "envs.json")
+        self.rsrc_log = os.path.join(self.home, "rsrc.log")
+        with open(script, "w") as fh:
+            fh.write(FAKE_RSRC.format(python=sys.executable))
+        os.chmod(script, 0o755)
+        with open(envs_path, "w") as fh:
+            json.dump(envs, fh)
+        return {"WEB_RSRC_BIN": script, "FAKE_RSRC_ENVS": envs_path, "FAKE_RSRC_LOG": self.rsrc_log}
+
+    def rsrc_calls(self) -> list[list[str]]:
+        if not os.path.exists(self.rsrc_log):
+            return []
+        with open(self.rsrc_log) as fh:
+            return [json.loads(line) for line in fh]
+
+    def note_run(self, urls: list[str]) -> str:
+        return self.make_run({"NOTE.md": self.NOTE.format(
+            body=" ".join(f"Claim [{n}]." for n in range(1, len(urls) + 1)),
+            sources="\n".join(f"[{n}] Source {n} · {u}" for n, u in enumerate(urls, 1)))})
+
+    def test_x_thread_reads_count_toward_the_read_floor(self):
+        """Bug: check skipped every x.com citation, so an X post nobody read passed, and an
+        X post read through web never counted; a short post read whole was flagged thin."""
+        reply = "https://x.com/alice/status/101"
+        env = self.fake_rsrc({"x thread": envelope("x", "thread", {"post": self.POST},
+                                                   [item(self.POST, "first post"), item(reply, "second")])})
+        p = self.web("x", "thread", self.POST, "--lane", "new-run-2026-10/dig", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("second", p.stdout)
+        unread = "https://x.com/bob/status/999"
+        run = self.note_run([self.POST, "https://twitter.com/alice/status/101", unread])
+        c = self.web("check", run, env_extra=env)
+        fails = [line for line in c.stdout.splitlines() if line.startswith("FAIL")]
+        self.assertEqual(len(fails), 1, c.stdout)
+        self.assertTrue(fails[0].startswith(f"FAIL UNFETCHED_URL {unread}"), fails)
+        self.assertNotIn("THIN_PAGE", c.stdout)
+        self.assertIn("2 read by this run", c.stdout)
+
+    def test_web_read_sends_x_posts_to_rsrc_and_falls_back_on_an_outage(self):
+        """Bug: `web read` of an X post went to TinyFish, which returns X's page chrome
+        with the counts run together; and an rsrc outage must not lose the read."""
+        down = "https://x.com/alice/status/200"
+        env = self.fake_rsrc({
+            f"x read {self.POST}": envelope("x", "read", {"posts": [self.POST]}, [item(self.POST, "the post")]),
+            f"x read {down}": envelope("x", "read", {"posts": [down]}, [],
+                                       error={"code": "upstream_error", "message": "HTTP 503"})})
+        fake = self.serve({"/tf-fetch": (200, {"results": [{"url": down, "title": "T", "text": "page " * 60}],
+                                               "errors": []})})
+        p = self.web("read", self.POST, down, "--no-archive", "--lane", "t", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        headers = [line for line in p.stdout.splitlines() if line.startswith("=====")]
+        self.assertTrue(headers[0].startswith(f"===== {self.POST} ") and "via rsrc x read" in headers[0], headers)
+        self.assertTrue(headers[1].startswith(f"===== {down} ") and headers[1].endswith("via tinyfish ====="), headers)
+        self.assertEqual([r for r in fake.requests if r.startswith("/tf-fetch")], ["/tf-fetch"])
+        rows = self.db().execute("SELECT url, surface FROM pages WHERE status='ok' ORDER BY url").fetchall()
+        self.assertEqual(rows, [(self.POST, "x"), (down, "fetch")])
+
+    def test_rate_limit_stops_the_source_instead_of_asking_for_a_retry(self):
+        """Bug: rsrc's rate_limited mapped to exit 75, which tells a worker to rerun the same
+        command; rsrc's rule is to stop that source. Items read before it must still count."""
+        got = "https://x.com/carol/status/300"
+        env = self.fake_rsrc({"x replies": envelope(
+            "x", "replies", {"post": self.POST}, [item(got, "a reply")],
+            error={"code": "rate_limited", "message": "HTTP 429"})})
+        p = self.web("x", "replies", self.POST, "--lane", "t", env_extra=env)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("never retry", p.stderr)
+        ok = self.db().execute("SELECT url FROM pages WHERE status='ok'").fetchall()
+        self.assertEqual(ok, [(got,)])
+
+    def test_signed_in_backends_are_never_used(self):
+        """Bug risk: rsrc picks a connected Chrome, X cookies or Ego Lite on its own, acting
+        as Nate's account; web must pin the public route, refuse the session-only commands, and
+        catch the abbreviated flags rsrc's argparse accepts (--back) and operands after `--`."""
+        env = self.fake_rsrc({"*": envelope("x", "search", {"query": "q"}, [])})
+        thread = "https://www.reddit.com/r/s/comments/abc123/title/"
+        self.assertEqual(self.web("x", "search", "q", env_extra=env).returncode, 0)
+        self.assertEqual(self.web("x", "timeline", "alice", env_extra=env).returncode, 0)
+        self.assertEqual(self.web("reddit", thread, env_extra=env).returncode, 0)
+        self.assertEqual(self.web("x", "search", "--", "--help", env_extra=env).returncode, 0)
+        for refused in (("x", "timeline", "alice", "--backend", "x-chrome"), ("reddit", "search", "q"),
+                        ("x", "connect"), ("reddit", thread, "--backend=ego-browser"),
+                        ("x", "search", "q", "--backend", "fxtwitter", "--back", "x-chrome"),
+                        ("reddit", thread, "--b=ego-browser")):
+            p = self.web(*refused, env_extra=env)
+            self.assertEqual(p.returncode, 1, refused)
+            self.assertIn("acts as Nate's account", p.stderr)
+        self.assertEqual(self.rsrc_calls(), [["x", "search", "--backend", "fxtwitter", "q"],
+                                             ["x", "timeline", "--backend", "fxtwitter", "alice"],
+                                             ["reddit", "read", "--backend", "arctic-shift", thread],
+                                             ["x", "search", "--backend", "fxtwitter", "--", "--help"]])
+
+    def test_a_later_answer_keeps_the_earlier_evidence(self):
+        """Bug: a second `web x timeline alice` rewrote the stored page, so a post only the
+        first answer held stayed logged as read but its text was gone from the store."""
+        old, new = "https://x.com/alice/status/1", "https://x.com/alice/status/2"
+        for url, text in ((old, "the older post"), (new, "the newer post")):
+            env = self.fake_rsrc({"x timeline": envelope("x", "timeline", {"account": "alice"}, [item(url, text)])})
+            self.assertEqual(self.web("x", "timeline", "alice", "--lane", "t", env_extra=env).returncode, 0)
+        path = self.db().execute("SELECT path FROM pages WHERE url=?", (old,)).fetchone()[0]
+        with open(path, encoding="utf-8") as fh:
+            self.assertIn("the older post", fh.read())
+
+    def test_search_results_are_leads_not_reads(self):
+        """Bug risk: logging search listings as reads lets a title stand in for the thread."""
+        story = "https://news.ycombinator.com/item?id=1"
+        env = self.fake_rsrc({"hn search": envelope("hn", "search", {"query": "q"},
+                                                    [item(story, None, "A story")], backend="algolia")})
+        p = self.web("hn", "search", "q", "--lane", "new-run-2026-10/dig", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(story, p.stdout)
+        db = self.db()
+        self.assertEqual(db.execute("SELECT provider, n FROM queries").fetchall(), [("hn", 1)])
+        self.assertEqual(db.execute("SELECT count(*) FROM pages").fetchone(), (0,))
+        c = self.web("check", self.note_run([story]), env_extra=env)
+        self.assertIn(f"FAIL UNFETCHED_URL {story}", c.stdout)
+
+    def test_video_and_comment_citations_match_their_read(self):
+        """Bug: a youtu.be link with a timestamp, a redd.it link, or a Reddit comment URL with the
+        thread's slug failed against the read rsrc logged under the watch URL and the `_`
+        permalink; and a link to a YouTube comment must not pass on the strength of the video read."""
+        video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        post, comment = "https://www.reddit.com/r/s/comments/abc123/", "https://www.reddit.com/r/s/comments/abc123/_/c1/"
+        env = self.fake_rsrc({
+            "youtube read": envelope("youtube", "read", {"video": "dQw4w9WgXcQ", "words": 5000},
+                                     [item(video, "[00:00] hello")], backend="yt-dlp"),
+            "reddit read": envelope("reddit", "read", {"post": post}, [item(post, "post"), item(comment, "a comment")],
+                                    backend="arctic-shift")})
+        for args in (("youtube", "read", "dQw4w9WgXcQ"), ("reddit", post)):
+            self.assertEqual(self.web(*args, "--lane", "new-run-2026-10/dig", env_extra=env).returncode, 0)
+        comment_link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&lc=UgxComment"
+        run = self.note_run(["https://youtu.be/dQw4w9WgXcQ?t=1m2s",
+                             "https://old.reddit.com/r/s/comments/abc123/some_title/c1/",
+                             "https://redd.it/abc123", comment_link])
+        c = self.web("check", run, env_extra=env)
+        fails = [line for line in c.stdout.splitlines() if line.startswith("FAIL")]
+        self.assertEqual(len(fails), 1, c.stdout)
+        self.assertTrue(fails[0].startswith(f"FAIL UNFETCHED_URL {comment_link}"), fails)
+        self.assertIn("3 read by this run", c.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

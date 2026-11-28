@@ -5,7 +5,9 @@
              [--recency day|week|month|year] [--limit N] [--deep] [--provider P] [--json]
   web read <url>... [--grep REGEX] [--context N] [--max-chars N] [--fresh] [--no-archive] [--json]
   web github <owner>/<repo> [<path>] [--ref R] [--tree] [--filter S] [--grep REGEX]
-  web reddit <thread-url> [--sort top new ...]
+  web x read|thread|replies|timeline|search <url|id|handle|query> [rsrc flags]
+  web reddit <thread-or-comment-url> [--comments N]
+  web hn search|read ...   web youtube search|read ...   web linkedin read <url>   web appstore search|read ...
   web check <run-dir | dossier.json | note.md | MAP.md>
   web digest <run-dir | dossier.json> [--claims A-B]
   web save <NOTE.md | SYNTHESIS.md | MAP.md | run-dir> [--title T] [--why W]
@@ -14,7 +16,9 @@
 
 Search asks Exa; when Exa fails it falls back to TinyFish, Brave, Serper, then Parallel,
 and says which answered. Read serves a stored copy under a day old, else TinyFish, then
-Exa, then the Wayback Machine. Every page read is saved under $WEB_HOME/pages and
+Exa, then the Wayback Machine; X post URLs are read through rsrc first. The x, reddit, hn,
+youtube, linkedin and appstore commands run rsrc (github.com/SamuelZ12/research-sources)
+on its public routes only. Every page read is saved under $WEB_HOME/pages and
 logged per lane (--lane or WEB_LANE; a run's lanes are <run-slug>/<Lane>) in
 $WEB_HOME/ledger.db, which check, digest and log read. check also has a decision model
 (Jev, via OpenRouter) score each claim against its cited pages; LOW_SUPPORT marks weak ones.
@@ -35,6 +39,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -149,14 +154,15 @@ def canon_url(url: str) -> str:
 
 
 _TRACKING = re.compile(r"^(utm_\w+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|yclid|mc_cid|mc_eid|"
-                       r"igshid|ref|ref_src|ref_url)$", re.I)
+                       r"igshid|ref|ref_src|ref_url|uo)$", re.I)
 
 
 def cite_key(url: str) -> str:
     """Citation identity for `check`: canon_url without tracking parameters,
     plus the equivalences a worker legitimately blurs: arxiv abs/pdf/html
     (version and .pdf dropped), GitHub blob/raw across refs, Hugging Face
-    blob/raw/resolve."""
+    blob/raw/resolve, an X post on x.com or twitter.com, a YouTube video by
+    any of its URL forms, and a Reddit thread or comment with or without its slug."""
     k = canon_url(url)
     if "?" in k:
         base, query = k.split("?", 1)
@@ -174,6 +180,18 @@ def cite_key(url: str) -> str:
     m = re.match(r"^huggingface\.co/([^/]+/[^/]+)/(?:blob|raw|resolve)/[^/]+/(.+)$", k)
     if m:
         return f"hf:{m.group(1)}/{m.group(2)}"
+    m = re.match(r"^(?:mobile\.)?(?:x|twitter)\.com/[^/?]+/(?:status|statuses|article)/(\d+)", k)
+    if m:
+        return f"x:{m.group(1)}"
+    # A video by any URL form, but not a link to one of its comments (lc=), which a video read does not hold.
+    m = re.match(r"^(?:(?:m|music)\.)?youtube\.com/(?:watch\?(?!(?:.*&)?lc=)(?:[^#]*&)?v=|shorts/|live/|embed/)([\w-]{11})", k) \
+        or re.match(r"^youtu\.be/([\w-]{11})(?!.*[?&]lc=)", k)
+    if m:
+        return f"youtube:{m.group(1)}"
+    m = re.match(r"^(?:old\.|new\.|np\.)?reddit\.com/(?:r/[^/]+/)?comments/([a-z0-9]+)(?:/[^/?]*(?:/([a-z0-9]+))?)?", k) \
+        or re.match(r"^redd\.it/([a-z0-9]+)()$", k)
+    if m:
+        return f"reddit:{m.group(1)}" + (f"/{m.group(2)}" if m.group(2) else "")
     return k
 
 
@@ -1031,13 +1049,15 @@ def emit_fetch(payload: dict, pending: list[str], a: argparse.Namespace,
     for r in results:
         text = page_text(r)
         texts.append(text)
+        if r.get("recorded"):
+            continue   # an rsrc read, saved and logged under every URL it holds
         if r.get("route") != "store":
             r["storePath"] = store_page(r, text, a.format, surface, plain)
         LEDGER.record_page(url=r.get("url") or r.get("final_url") or "",
                            final_url=r.get("final_url"), title=r.get("title"),
                            chars=len(text), status="ok", error=None,
                            path=r["storePath"], surface=surface)
-    for e in errors:
+    for e in (e for e in errors if not e.get("recorded")):
         err = f"{e.get('error')} status={e.get('status')}"
         if e.get("recovered"):
             err += f"; read via {e['recovered']}"
@@ -1084,8 +1104,9 @@ def emit_fetch(payload: dict, pending: list[str], a: argparse.Namespace,
 
 
 def run_read(a: argparse.Namespace) -> int:
-    """Store, then TinyFish, then Exa, then Wayback; results in argument order.
-    A local file (a store path from an earlier header) is printed from disk, unlogged."""
+    """X posts through rsrc; the rest from the store, then TinyFish, then Exa, then Wayback;
+    results in argument order. A local file (a store path from an earlier header) is
+    printed from disk, unlogged."""
     local = [u for u in a.urls if not re.match(r"^[a-z][a-z0-9+.-]*://", u, re.I)
              and os.path.isfile(os.path.expanduser(u))]
     for path in local:
@@ -1099,9 +1120,14 @@ def run_read(a: argparse.Namespace) -> int:
     if not a.urls:
         return 0
     shaped = a.include_selector or a.exclude_selector or a.format != "markdown"
+    posts = [] if shaped else [u for u in dict.fromkeys(a.urls) if X_POST_RE.match(u)]
+    x_results, x_errors, x_rest = read_x_posts(posts)
+    done = set(posts) - set(x_rest)
     hits: list[dict] = []
     live: list[str] = []
     for u in a.urls:
+        if u in done:
+            continue
         hit = None if a.fresh or shaped else stored_page(u)
         if hit:
             hits.append(hit)
@@ -1128,22 +1154,262 @@ def run_read(a: argparse.Namespace) -> int:
     if not a.no_archive:
         payload["results"] += wayback_recover([e for e in errors if not e.get("recovered")], a)
     order = {u: i for i, u in reversed(list(enumerate(a.urls)))}
-    payload["results"] = sorted(hits + payload["results"],
+    payload["results"] = sorted(hits + x_results + payload["results"],
                                 key=lambda r: order.get(r.get("url"), len(order)))
+    payload["errors"] += x_errors
     return emit_fetch(payload, pending, a)
 
 
-# ---------------------------------------------------------------- reddit
+# ------------------------------------------------------------------ rsrc
+#
+# rsrc (github.com/SamuelZ12/research-sources) reads X, Reddit, Hacker News, YouTube,
+# LinkedIn and the App Store, which search engines and page fetchers cover poorly. web
+# runs it, saves each answer as one page and logs that page under every item URL in it,
+# so those reads count toward the read floor like any other. Its signed-in backends
+# (X cookies or Chrome, Ego Lite for Reddit) act as Nate's own accounts, so web never
+# selects them: X search and Reddit search, which need one, are refused or left to fail.
 
-def run_reddit(a: argparse.Namespace) -> int:
-    base = a.url.split("?")[0].rstrip("/")
-    if not re.search(r"reddit\.com/r/[^/]+/comments/", base):
-        raise Fatal("reddit expects a canonical "
-                    "https://www.reddit.com/r/<sub>/comments/<id>/... URL")
-    base = re.sub(r"^https?://(old|new|np|i)\.reddit\.com", "https://www.reddit.com", base)
-    a.urls = [f"{base}/?sort={s}" for s in a.sort]
-    payload, pending = fetch_urls(a.urls, a)
-    return emit_fetch(payload, pending, a, surface="reddit")
+RSRC_ACTIONS = {"x": ("read", "thread", "replies", "timeline", "search"), "reddit": ("read",),
+                "hn": ("search", "read"), "youtube": ("search", "read"), "linkedin": ("read",),
+                "appstore": ("search", "read")}
+RSRC_PUBLIC_BACKEND = {"x": "fxtwitter", "reddit": "arctic-shift"}
+RSRC_PINNED = {("x", "search"), ("x", "timeline"), ("reddit", "read")}   # default to a session when one exists
+RSRC_SESSION_ONLY = {("x", "connect"): "`x connect` signs in to X",
+                     ("reddit", "search"): "Reddit search needs a signed-in Ego Lite browser"}
+RSRC_RETRYABLE = ("upstream_error", "network_error", "timeout")
+RSRC_ADVICE = {
+    "rate_limited": "stop using this source for the rest of the run; never retry or route around it",
+    "blocked": "the source refused this read; treat it as unreadable",
+    "auth_failed": "stop using this source and report it",
+    "config": "a setup fault: pass this message to whoever briefed you and do not fix it yourself",
+    "usage": "fix the arguments and rerun once",
+    "not_found": "the source has no such item; report what it establishes",
+    "url_mismatch": "the source answered with a different item, which was discarded",
+    **{c: "rerun once; if it repeats, record the source as failing" for c in RSRC_RETRYABLE},
+}
+X_POST_RE = re.compile(r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/[^/?#]+/(?:status|article)/\d+", re.I)
+
+
+def rsrc_exe() -> str:
+    # ~/.local/bin is where `uv tool install` puts it; MCP hosts can run web without it on PATH.
+    exe = (os.environ.get("WEB_RSRC_BIN") or shutil.which("rsrc")
+           or shutil.which("rsrc", path=os.path.expanduser("~/.local/bin")))
+    if not exe:
+        raise Fatal("rsrc is not installed: uv tool install git+https://github.com/SamuelZ12/research-sources")
+    return exe
+
+
+def rsrc_run(channel: str, args: list[str]) -> dict:
+    """One rsrc command; its JSON envelope."""
+    exe = rsrc_exe()
+    p = subprocess.run([exe, channel, *args], capture_output=True, text=True)
+    try:
+        env = json.loads(p.stdout)
+    except ValueError:
+        raise Fatal(f"rsrc {channel} {args[0]} printed no JSON (exit {p.returncode}): "
+                    f"{(p.stderr or p.stdout).strip()[-300:]}")
+    if not isinstance(env, dict):
+        raise Fatal(f"rsrc {channel} {args[0]} printed {type(env).__name__}, not an envelope")
+    return env
+
+
+def rsrc_args(channel: str, args: list[str]) -> list[str]:
+    """Validated rsrc arguments, pinned to the public backend where rsrc would pick a session."""
+    if channel == "reddit" and args and args[0] not in ("read", "search"):
+        args = ["read", *args]   # `web reddit <url>`
+    action = args[0] if args else ""
+    if (channel, action) in RSRC_SESSION_ONLY:
+        raise Fatal(f"{RSRC_SESSION_ONLY[channel, action]}, which acts as Nate's account; "
+                    f"web reads only through public routes")
+    if action not in RSRC_ACTIONS[channel]:
+        raise Fatal(f"web {channel} expects {' | '.join(RSRC_ACTIONS[channel])}, got {action!r}")
+    public = RSRC_PUBLIC_BACKEND.get(channel)
+    # rsrc's argparse takes any unambiguous prefix (--back, --b=...) as --backend, and the last
+    # one given wins; after `--` everything is an operand.
+    opts = args[1:args.index("--")] if "--" in args else args[1:]
+    given = [t.split("=", 1)[1] if "=" in t else (opts[i + 1] if i + 1 < len(opts) else "")
+             for i, t in enumerate(opts)
+             if len(t.split("=", 1)[0]) > 2 and "--backend".startswith(t.split("=", 1)[0])]
+    if public and any(g != public for g in given):
+        raise Fatal(f"--backend {next(g for g in given if g != public)} is a signed-in route that acts as "
+                    f"Nate's account; web {channel} uses only {public}")
+    if (channel, action) in RSRC_PINNED and not given:
+        args = [action, "--backend", public, *args[1:]]
+    return args
+
+
+def rsrc_markdown(channel: str, action: str, env: dict) -> str:
+    """An rsrc answer as one page: a header with rsrc's notes, then one section per item."""
+    meta = env.get("meta") or {}
+    out = [f"# rsrc {channel} {action} via {env.get('backend') or '?'}, "
+           f"read {datetime.now(timezone.utc).isoformat(timespec='seconds')}"]
+    out += [f"note: {n}" for n in meta.get("notes") or []]
+    out += [f"failed: {f.get('input')} {f.get('code')}: {f.get('message')}" for f in meta.get("failed") or []
+            if isinstance(f, dict)]
+    for it in env.get("items") or []:
+        raw = it.get("raw") if isinstance(it.get("raw"), dict) else {}
+        attrs = raw.get("attrs") if isinstance(raw.get("attrs"), dict) else {}
+        depth = raw.get("depth", attrs.get("depth"))
+        eng = ", ".join(f"{k} {v}" for k, v in (it.get("engagement") or {}).items() if v is not None)
+        head = " · ".join(str(x) for x in (it.get("title"), it.get("author"), it.get("published_at"), eng,
+                                           f"depth {depth}" if depth not in (None, "") else None) if x)
+        out += ["", f"## {head or it.get('id') or 'item'}", it.get("url") or "(no url)"]
+        if isinstance(raw.get("transcript"), dict):
+            out.append("transcript: " + ", ".join(f"{k} {v}" for k, v in raw["transcript"].items()
+                                                  if v not in (None, False, "")))
+        if it.get("text"):
+            out += ["", str(it["text"])]
+        quoted = raw.get("quoted")
+        if isinstance(quoted, dict) and quoted.get("text"):
+            out += ["", f"> quoted post {quoted.get('url') or ''}".rstrip()]
+            out += [f"> {line}" for line in str(quoted["text"]).splitlines()]
+        out += [f"media: {m.get('type')} {m.get('url')}" for m in raw.get("media") or [] if isinstance(m, dict)]
+        if isinstance(raw.get("description"), str) and raw["description"].strip():
+            out += ["", "### Description", raw["description"].strip()]
+    return "\n".join(out) + "\n"
+
+
+def _rsrc_title(items: list[dict]) -> str:
+    it = items[0]
+    return str(it.get("title") or f"{it.get('author') or '?'}: {_clip(it.get('text') or '', 80)}")
+
+
+def rsrc_record(channel: str, args: list[str], env: dict) -> tuple[str, str] | None:
+    """Log one rsrc answer. A search goes in the query log: its items are leads to read,
+    never evidence. Any other answer with items is saved as one page and logged ok under
+    each item's URL; an input is logged only through its item (`x replies` returns the
+    replies, not the post), and inputs it could not read are logged as failed.
+    Returns (page text, store path) when a page was saved."""
+    action, items = args[0], [i for i in env.get("items") or [] if isinstance(i, dict)]
+    inp = env.get("input") if isinstance(env.get("input"), dict) else {}
+    if action == "search":
+        if items or not env.get("error"):   # a failed search found nothing, not zero results
+            params = {k: v for k, v in inp.items() if k != "query" and v is not None}
+            LEDGER.record_query(str(inp.get("query") or ""), params, channel, len(items))
+        return None
+    inputs = [v for val in inp.values() for v in (val if isinstance(val, list) else [val])
+              if isinstance(v, str) and re.match(r"^https?://", v)]
+    failed = {f.get("input"): f"{f.get('code')}: {f.get('message')}"
+              for f in (env.get("meta") or {}).get("failed") or [] if isinstance(f, dict)}
+    err = env.get("error") or {}
+    saved = None
+    if items:
+        text = rsrc_markdown(channel, action, env)
+        title = _rsrc_title(items)
+        # One file per answer: a later run of the same command must not rewrite the evidence
+        # an earlier lane's rows point at (a timeline moves on, a thread grows).
+        key = f"rsrc {shlex.join([channel, *args])} {hashlib.sha1(text.encode()).hexdigest()}"
+        path = store_page({"url": key, "title": title, "route": f"rsrc {channel} {action}"},
+                          text, "markdown", channel, plain=False)
+        for u in dict.fromkeys(i["url"] for i in items if isinstance(i.get("url"), str)):
+            LEDGER.record_page(url=u, final_url=None, title=title, chars=len(text), status="ok",
+                               error=None, path=path, surface=channel)
+        saved = text, path
+    reason = f"{err.get('code')}: {err.get('message')}" if err else "no items"
+    for u in inputs:
+        if u in failed or not items:
+            LEDGER.record_page(url=u, final_url=None, title=None, chars=0, status="failed",
+                               error=failed.get(u) or reason, path=None, surface=channel)
+    return saved
+
+
+def read_x_posts(urls: list[str]) -> tuple[list[dict], list[dict], list[str]]:
+    """X post URLs for `web read`, through rsrc: (results, errors, URLs left to the fetch
+    chain because rsrc failed transiently). A rate limit ends rsrc for the rest."""
+    results: list[dict] = []
+    errors: list[dict] = []
+    rest: list[str] = []
+    stop = None
+    for u in urls:
+        if stop:
+            errors.append({"url": u, "error": stop, "status": "rsrc", "recorded": True})
+            LEDGER.record_page(url=u, final_url=None, title=None, chars=0, status="failed",
+                               error=stop, path=None, surface="x")
+            continue
+        args = ["read", u]
+        env = rsrc_run("x", args)
+        err = env.get("error") or {}
+        if err.get("code") in RSRC_RETRYABLE and not env.get("items"):
+            note(f"{u}: rsrc x read {err['code']}; reading it through the page fetchers")
+            rest.append(u)
+            continue
+        saved = rsrc_record("x", args, env)
+        if saved:
+            results.append({"url": u, "title": _rsrc_title(env["items"]), "text": saved[0],
+                            "storePath": saved[1], "route": f"rsrc x read ({env.get('backend')})",
+                            "recorded": True})
+            continue
+        code = err.get("code") or "empty"
+        msg = f"rsrc x {code}: {err.get('message')}; {RSRC_ADVICE.get(code, 'report it')}"
+        errors.append({"url": u, "error": msg, "status": "rsrc", "recorded": True})
+        if code == "rate_limited":
+            stop = msg
+    return results, errors, rest
+
+
+def run_rsrc(a: argparse.Namespace) -> int:
+    """`web <channel> <action> ...`: rsrc's own arguments, plus web's --lane, --max-chars,
+    --grep and --context. Exit 0 with items or none, 75 transient, 1 otherwise."""
+    global LANE
+    channel = a.cmd
+    wp = argparse.ArgumentParser(prog=f"web {channel}", add_help=False, allow_abbrev=False)
+    wp.add_argument("--lane")
+    wp.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS)
+    wp.add_argument("--grep", action="append")
+    wp.add_argument("--context", type=int, default=DEFAULT_GREP_CONTEXT)
+    o, rest = wp.parse_known_args(a.args)
+    if o.lane:
+        LANE = o.lane
+    head = rest[:rest.index("--")] if "--" in rest else rest
+    if {"-h", "--help"} & set(head):
+        print(f"web {channel}: {' | '.join(RSRC_ACTIONS[channel])}; web adds --lane, --max-chars, "
+              f"--grep and --context. rsrc's own help:\n")
+        sys.stdout.flush()
+        action = [t for t in head[:1] if t in RSRC_ACTIONS[channel]]
+        return subprocess.run([rsrc_exe(), channel, *action, "--help"]).returncode
+    args = rsrc_args(channel, rest)
+    env = rsrc_run(channel, args)
+    saved = rsrc_record(channel, args, env)
+    items = [i for i in env.get("items") or [] if isinstance(i, dict)]
+    meta = env.get("meta") or {}
+    if args[0] == "search" and (items or not env.get("error")):
+        query = (env.get("input") or {}).get("query")
+        print(f"{len(items)} results for {query!r} · via rsrc {channel} ({env.get('backend') or '?'}); "
+              f"leads to read, not evidence")
+        for n in meta.get("notes") or []:
+            print(f"note: {n}")
+        for i, it in enumerate(items, 1):
+            eng = ", ".join(f"{k} {v}" for k, v in (it.get("engagement") or {}).items() if v is not None)
+            head = " · ".join(str(x) for x in (it.get("title") or _clip(it.get("text") or "", 100),
+                                               it.get("author"), it.get("published_at"), eng) if x)
+            print(f"\n[{i}] {head}\n    {it.get('url') or ''}")
+            if it.get("title") and it.get("text"):
+                print(f"    {_clip(it['text'])}")
+    elif saved:
+        shown = next((v for val in (env.get("input") or {}).values()
+                      for v in (val if isinstance(val, list) else [val])
+                      if isinstance(v, str) and re.match(r"^https?://", v)), None) or items[0].get("url") or channel
+        r = {"url": shown, "title": _rsrc_title(items),
+             "route": f"rsrc {channel} {args[0]} ({env.get('backend') or '?'})"}
+        grep = compile_grep(o.grep)
+        if grep is not None:
+            print_matches(r, saved[0], saved[1], grep, o.context)
+        else:
+            print_page(r, saved[0], saved[1], o.max_chars)
+    if meta.get("rejected"):
+        print(f"[web] {len(meta['rejected'])} item(s) rsrc rejected as a block page or the wrong item; "
+              f"never cite them")
+    err = env.get("error")
+    if isinstance(err, dict) and err.get("code"):
+        code = err["code"]
+        partial = f"; the {len(items)} item(s) read before it are saved and logged" if items else ""
+        advice = RSRC_ADVICE.get(code, "report it")
+        print(f"\n[web] rsrc {channel} {args[0]} {code}: {err.get('message')}{partial}. "
+              f"{advice[0].upper()}{advice[1:]}.", file=sys.stderr, flush=True)
+        return EX_RETRYABLE if code in RSRC_RETRYABLE else 1
+    if args[0] != "search":
+        print(f"\n[web] {len(items)} items" + ("" if items else ": nothing to read for this input"))
+    return 0
 
 
 # ---------------------------------------------------------------- github
@@ -1315,7 +1581,7 @@ X_SITE_HOSTS = {"docs.x.com", "developer.x.com", "developer.twitter.com", "help.
                 "help.twitter.com", "about.x.com", "business.x.com", "blog.x.com", "blog.twitter.com"}
 UGC_HOSTS = X_HOSTS + ("reddit.com", "wikipedia.org", "news.ycombinator.com", "quora.com",
                        "medium.com", "substack.com", "linkedin.com")
-LOGGED_SURFACES = {"search", "fetch", "reddit", "github"}
+LOGGED_SURFACES = {"search", "fetch", "github", *RSRC_ACTIONS}
 DOC_NAMES = ("SYNTHESIS.md", "SYNTHESIS.json", "NOTE.md", "MAP.md")
 _NOT_USED = re.compile(r"\bnot (invoked|used|required|needed|called|attempted)\b|\bunused\b|"
                        r"\bno (browser|reddit|github|search|x) (use|calls?|reads?|fetch(es)?)\b|"
@@ -1444,9 +1710,11 @@ def _host_in(url: str, hosts: tuple[str, ...]) -> bool:
     return any(host == h or host.endswith("." + h) for h in hosts)
 
 
-def is_x_url(url: str) -> bool:
-    """A post/timeline read through xurl, which the ledger never sees."""
-    return _host_in(url, X_HOSTS)
+def read_chars(row: sqlite3.Row) -> int:
+    """A read's length for the thin-page check. An rsrc read is a whole post, comment or
+    review from the source's own record, never a script stub, however short it is."""
+    chars = row["chars"] or 0
+    return max(chars, THIN_PAGE_CHARS) if row["surface"] in RSRC_ACTIONS else chars
 
 
 def is_ugc_url(url: str) -> bool:
@@ -1497,7 +1765,7 @@ def check_dossier(path: str, explicit_lane: str | None = None) -> dict:
     for r in rows:
         if r["status"] == "ok":
             k = cite_key(r["url"] or "")
-            best_chars[k] = max(best_chars.get(k, 0), r["chars"] or 0)
+            best_chars[k] = max(best_chars.get(k, 0), read_chars(r))
     failed_keys = {cite_key(p["url"]) for p in log if p["status"] != "ok"}
     # Reads made without a lane land under 'unknown'; they still prove a read
     # through web happened, so they downgrade the citation flag to WARN.
@@ -1526,7 +1794,7 @@ def check_dossier(path: str, explicit_lane: str | None = None) -> dict:
                        for t in tool_health)
 
     def cite_check(url: str, depth: str, where: str) -> None:
-        if depth in DEPTHS_UNLOGGED or not url or is_x_url(url):
+        if depth in DEPTHS_UNLOGGED or not url:
             return
         k = cite_key(url)
         if k not in logged_keys:
@@ -1637,7 +1905,8 @@ def check_dossier(path: str, explicit_lane: str | None = None) -> dict:
         # A surface the worker reports as used must show up in its own log.
         seen = {p["surface"] for p in rows}
         for q in LEDGER.queries(lane, since):
-            seen.add("github" if q["provider"] == "github" else "search")
+            p = q["provider"]
+            seen.add(p if p == "github" or p in RSRC_ACTIONS else "search")
         for t in tool_health:
             if not isinstance(t, dict):
                 continue
@@ -1784,13 +2053,11 @@ def check_docs(files: list[str], run_dir: str | None, explicit: str | None) -> i
             return (lane == explicit or lane == slug or lane.startswith(slug + "/")
                     or (lane in bare and ts >= start))
     by_key: dict[str, list[tuple[str, float, int]]] = {}
-    for p in LEDGER.db.execute("SELECT url, lane, ts, chars FROM pages WHERE status='ok' AND url IS NOT NULL"):
-        by_key.setdefault(cite_key(p["url"]), []).append((p["lane"], p["ts"], p["chars"] or 0))
-    matched = via_repo = skipped = 0
+    for p in LEDGER.db.execute("SELECT url, lane, ts, chars, surface FROM pages "
+                               "WHERE status='ok' AND url IS NOT NULL"):
+        by_key.setdefault(cite_key(p["url"]), []).append((p["lane"], p["ts"], read_chars(p)))
+    matched = via_repo = 0
     for u in urls:
-        if is_x_url(u):
-            skipped += 1   # xurl reads are outside the ledger
-            continue
         reads = by_key.get(cite_key(u))
         repo = False
         if not reads:
@@ -1821,7 +2088,7 @@ def check_docs(files: list[str], run_dir: str | None, explicit: str | None) -> i
     scope = "this run" if in_run is not None else "any lane"
     repo_note = f" ({via_repo} as repository/model roots whose files were read)" if via_repo else ""
     print(f"[web] check {', '.join(os.path.basename(f) for f in files)}: {flag_summary(flags)}; "
-          f"{len(urls)} URLs, {matched} read by {scope}{repo_note}, {skipped} x.com skipped")
+          f"{len(urls)} URLs, {matched} read by {scope}{repo_note}")
     return 0
 
 
@@ -2480,12 +2747,20 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--no-archive", action="store_true", help="never fall back to the Wayback Machine")
     f.set_defaults(func=run_read)
 
-    r = sub.add_parser("reddit", help="read a Reddit thread under several comment sorts")
-    r.add_argument("url")
-    r.add_argument("--sort", nargs="+", default=["top", "new"],
-                   choices=("top", "new", "best", "controversial", "old", "qa"))
-    add_read_opts(r)
-    r.set_defaults(func=run_reddit, fresh=False)
+    channel_help = {
+        "x": "X posts: read, thread, replies, timeline, and search on the public route only",
+        "reddit": "a Reddit thread or comment from the Arctic Shift archive",
+        "hn": "Hacker News: search stories, read a thread with its comments",
+        "youtube": "YouTube: search videos, read a video's details and timestamped transcript",
+        "linkedin": "a public LinkedIn post and its comments",
+        "appstore": "App Store: search apps, read a listing and its reviews"}
+    for channel, text in channel_help.items():
+        ch = sub.add_parser(channel, help=f"{text} (rsrc)",
+                            description=f"{text}, through rsrc. `web {channel} <action> --help` "
+                                        f"prints rsrc's flags; web adds --lane, --max-chars, --grep, --context.")
+        ch.add_argument("--lane", default=argparse.SUPPRESS, help="lane the reads are logged under (env WEB_LANE)")
+        ch.add_argument("args", nargs=argparse.REMAINDER)
+        ch.set_defaults(func=run_rsrc)
 
     g = sub.add_parser("github", help="read a repository file, or list the tree")
     g.add_argument("repo", help="<owner>/<repo>, a github.com blob/tree URL, or a raw URL")

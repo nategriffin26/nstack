@@ -29,13 +29,16 @@ Nate's most common complaint is a Wave for a Look up question; the opposite mist
 ```
 web search "<query>" [--type paper|news|github|pdf|company|people|financial] [--site a.com,b.com]
                      [--exclude a.com] [--after|--before YYYY-MM-DD] [--recency day|week|month|year] [--limit N] [--deep]
-web read <url>... [--grep REGEX] [--fresh]     TinyFish, then Exa, then Wayback; full page saved, header gives its path
+web read <url>... [--grep REGEX] [--fresh]     TinyFish, then Exa, then Wayback (X posts through rsrc); full page saved, header gives its path
 web github <owner>/<repo> [path] [--tree --filter X] [--grep REGEX]
-web reddit <thread-url> [--sort top new]
+web x thread|replies|timeline <post-url|handle>   web reddit <thread-url>   web hn search|read   web youtube search|read
+web linkedin read <post-url>   web appstore search|read
 web prior "<question>"   web save <run-dir>   web check <run-dir|file>   web digest <run-dir>   web log --lane L
 ```
 
-Search is Exa with highlights, about a second; when Exa fails it tries the next provider in its order by itself (TinyFish, then Brave, Serper and Parallel where their keys are set) and names the one that answered. In a Dig, Wave or Trail pass `--lane <run-slug>/<Lane>` on every call so the log ties each read to the run; a Look up needs no lane. X posts: `xurl` (AGENTS.md). Pages nothing else reaches: `browser`.
+Search is Exa with highlights, about a second; when Exa fails it tries the next provider in its order by itself (TinyFish, then Brave, Serper and Parallel where their keys are set) and names the one that answered. In a Dig, Wave or Trail pass `--lane <run-slug>/<Lane>` on every call so the log ties each read to the run; a Look up needs no lane. Pages nothing else reaches: `browser`.
+
+What people say on X, Reddit, Hacker News, YouTube, LinkedIn and in App Store reviews, which search engines cover poorly, comes through the `web x|reddit|hn|youtube|linkedin|appstore` commands. They run [rsrc](https://github.com/SamuelZ12/research-sources) on its public routes and log each post, comment, transcript or review as a read, so `web check` accepts it; the worker field guide says which command answers which question. Not available: Reddit search and signed-in X, which act as Nate's accounts on sites whose terms restrict automated access. X's public search route has returned HTTP 503 since 2026-11-19, so X search runs on `xurl`, which bills Nate's X credits, and each post it finds is read with `web read` before it is cited.
 
 Code questions, cheapest first: the library's `llms.txt` or docs page (`web read`), its source (`web github … --grep`), `web search --type github`, DeepWiki for an unfamiliar repo. Skip the lookup for stable APIs you know well: retrieval helps rare APIs and can hurt common ones. Read the docs for the version the project pins and code against what is installed. A newer release is usually worth taking (fixes, features, new capability): name what it brings and offer the upgrade under Needs Nate in the report, with upgrading as your default; never upgrade silently mid-task.
 
@@ -70,7 +73,7 @@ Search ranks what many pages repeat, so a run driven by queries lands on consens
 
 Write the decision as a choice among options before writing lanes. An existing approach is a hypothesis under test, not the default to improve: give it a counter-thesis lane whose only job is evidence that it is wrong, obsolete or beaten. If you can't yet name the independent uncertainties, the current vocabulary and the obvious primary sources, recon first: a few searches and the two or three highest-authority pages, minutes not a phase.
 
-One lane per independently answerable uncertainty, sized by judgment: two lanes is a real Wave, so is twelve. No duplicate "second opinion" lanes. Usual lanes: landscape and terms, primary evidence, numbers and costs, practitioners (Reddit, X, forums), counter-thesis, fit to Nate. Give lanes that could overlap their own source families. A lane handed named products also searches without the names. List every question the answer must cover as `questions[]` in `SYNTHESIS.json`.
+One lane per independently answerable uncertainty, sized by judgment: two lanes is a real Wave, so is twelve. No duplicate "second opinion" lanes. Usual lanes: landscape and terms, primary evidence, numbers and costs, practitioners (Reddit, X, Hacker News, talks, App Store reviews), counter-thesis, fit to Nate. Give lanes that could overlap their own source families. A lane handed named products also searches without the names. List every question the answer must cover as `questions[]` in `SYNTHESIS.json`.
 
 ### Dispatch
 

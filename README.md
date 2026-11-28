@@ -44,7 +44,7 @@ Each question comes with a recommended default, and work that does not depend on
 | `skills/nstack-skills` | before writing, updating, merging, or retiring a skill | When a skill earns its keep, routing-ready descriptions, body bar, and `skill-eval` check |
 | `skills/schematic-figure`, `skills/patent-drawing` | drawing a schematic, concept figure, block diagram or patent sheet | [LGW Lab's](https://github.com/lgwrightlab/schematic-figure) vendored skills (MIT, see `skills/schematic-figure/UPSTREAM.md`) |
 | `skills/video-brief` | making a short film, app demo or motion piece from a one-line idea | The brief, three directions as stills to pick from, the render on the right renderer per beat, and a fresh critic's review |
-| `tools/web.py` | on PATH as `web` | Search, read, GitHub and Reddit readers, a page store and a citation log that `web check` scores; `web mcp` serves it over MCP, and `tools/executor-web` is that server as an Executor app |
+| `tools/web.py` | on PATH as `web` | Search, read and GitHub readers; X, Reddit, Hacker News, YouTube, LinkedIn and App Store readers through rsrc; a page store and a citation log that `web check` scores; `web mcp` serves it over MCP, and `tools/executor-web` is that server as an Executor app |
 | `tools/skill_eval.py` | on PATH as `skill-eval` | Scores real past requests against each store's skill list as its router sees it, current beside proposed; cases stay private in `local/evals/skill-routing/` |
 | `extensions/nstack-guard.ts` | always, as an omp extension | One-line notes where written rules did not hold: a message to a critic after its verdict, a question while agents run, a ledger past 12 KB, a comment about earlier code or the conversation, and a pointer back to the ledger after compaction |
 | `extensions/brief.ts`, `extensions/brief.md` | when typed, as `/brief` | A briefing agent reads the request and the code, docs and history it touches, then sends the brief as your prompt in the same session |
@@ -92,6 +92,8 @@ The installer symlinks the skills, commands and extensions into `~/.omp/agent/`,
 
 `web` reads its keys from the environment or `~/.omp/agent/keys.env`: `EXA_API_KEY` for search, `TINYFISH_API_KEYS` (comma-separated free keys) for reading and as the search fallback, optionally `BRAVE_API_KEY`, `SERPER_API_KEY` and `PARALLEL_API_KEY`, and `OPENROUTER_API_KEY` for the support score `web check` gives each claim (without it, check skips the score and says so). `web save` and `web prior` keep research in [nbrain](https://github.com/nategriffin26/nbrain) when its CLI is on PATH.
 
+`web x`, `web reddit`, `web hn`, `web youtube`, `web linkedin` and `web appstore`, and `web read` of an X post, run [rsrc](https://github.com/SamuelZ12/research-sources): `uv tool install git+https://github.com/SamuelZ12/research-sources`, plus `brew install yt-dlp deno` for YouTube. `web` uses only rsrc's public routes, never its signed-in X or Reddit backends.
+
 omp's own agent settings decide which roster agents are on and which model each runs: the installer leaves out of the routing any agent omp has switched off or whose model is not in `omp models`, names a pinned model as omp runs it, and says so when it does. On a different setup, edit `roster.toml` to models you have.
 
 ## Make it yours
@@ -110,6 +112,7 @@ omp's own agent settings decide which roster agents are on and which model each 
 - [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): the grilling behind `nstack-grill`, and the deletion test and history-read targets in `/nstack simplify`.
 - [helix](https://github.com/DocumentDrivenDX/helix): the no-process-porn skill.
 - [Planning with Agents](https://maggieappleton.com/planning-agents) by Maggie Appleton: agents doing the translating, the shape kept for builders while I read a version built for me, options shown by what they do to the real code, live controls for a continuous taste value, and short grill rounds with "show me".
+- [rsrc](https://github.com/SamuelZ12/research-sources) by Samuel Zhang (MIT): the X, Reddit, Hacker News, YouTube, LinkedIn and App Store readers behind `web`, and its skill's rules in `nstack-research-worker` (cite only URLs the tool returned, stop a source after a rate limit, pass setup errors up).
 - [U.S. Graphics Company](https://x.com/usgraphics/status/2114413710395720182): the floor's line on language and names, from their specification-register naming rule; a reply's critique kept the register and traded the persona for its rules.
 - [0xdef1](https://x.com/0xdef1/status/2114384292780589327): the ledger kept to its current state with history archived, the guard's 12 KB note, rules in the narrowest file that loads, and repeated commands turned into a small tool.
 - [How I work with Agents](https://x.com/thorstenball/status/2114386050638336082) by Thorsten Ball: checking every plausible cause in one pass (`skills/nstack` › Fixes).

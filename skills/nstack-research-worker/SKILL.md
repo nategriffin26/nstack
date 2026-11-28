@@ -14,10 +14,38 @@ You answer one assignment: a Dig (one question, a short note), a Lane (one slice
 Every search and read goes through `web` (on PATH; `web <cmd> -h` lists flags) with `--lane <the lane in your assignment>` on every call: the log is how `check` proves you read what you cite. Never call provider APIs directly; never copy or edit the tool.
 
 - `web search "<query>"`: Exa, about 10 results with highlights. `--type paper|news|github|pdf|company|people|financial`, `--site a.com,b.com`, `--exclude a.com`, `--after`/`--before YYYY-MM-DD`, `--recency day|week|month|year`, `--limit N`, `--deep` (slower multi-step search for hard questions). Highlights tell you what to read; they are not evidence.
-- `web read <url>...`: saves the full page and prints a preview. The header gives the store path and the route (TinyFish, via exa, via wayback; a Wayback read is cited by its original URL with the page's own date). When the preview ends truncated, `grep` the store path and `read <path>:<a>-<b>` around the passage before writing a claim. `--grep REGEX` prints windows around matches with store line numbers. `--fresh` skips the store. PDFs read as text.
+- `web read <url>...`: saves the full page and prints a preview. The header gives the store path and the route (TinyFish, via exa, via wayback, via rsrc; a Wayback read is cited by its original URL with the page's own date). When the preview ends truncated, `grep` the store path and `read <path>:<a>-<b>` around the passage before writing a claim. `--grep REGEX` prints windows around matches with store line numbers. `--fresh` skips the store. PDFs read as text; X post URLs read through rsrc.
 - `web github <owner>/<repo> <path>`; `--tree --filter <name>` finds real paths. Never guess raw.githubusercontent.com URLs or branch names.
-- `web reddit <thread-url> --sort top new` (add `controversial` for dissent). Only the canonical `www.reddit.com/r/<sub>/comments/<id>/` form works; each sort returns a different slice; deep replies are missing (read the comment's permalink).
-- X: `xurl` (X API v2). Always `tweet.fields=created_at,public_metrics,note_tweet&expansions=author_id&user.fields=username`; quote `note_tweet.text` when present; recent search covers about 7 days. One public post: `curl -s https://api.fxtwitter.com/<handle>/status/<id>`.
+
+### X, Reddit, Hacker News, YouTube, LinkedIn, App Store
+
+These commands run rsrc on its public routes. Each answer is saved as one page and logged under every post, comment or review URL in it, so those URLs count as read; `web <channel> <action> --help` lists the flags.
+
+| Question | Command |
+| --- | --- |
+| one X post or article | `web read <x.com url>` |
+| an author's self-thread on X | `web x thread <post url>` |
+| replies to an X post | `web x replies <post url> [--rank likes\|recency] [--limit N]` |
+| who an X account is and what it posts | `web x timeline <handle> [--limit N]` |
+| one Reddit thread, or a comment and its replies | `web reddit <thread or comment url> [--comments N]` |
+| Hacker News stories on a topic | `web hn search "<query>" --since YYYY-MM-DD` |
+| one Hacker News thread | `web hn read <url or id> [--comments N]` |
+| YouTube videos on a topic | `web youtube search "<query>"` |
+| one video's details and transcript | `web youtube read <url> [--words N]` |
+| a public LinkedIn post and its comments | `web linkedin read <url>` |
+| App Store listings; one app's listing and reviews | `web appstore search "<name>"`, `web appstore read <id or url> [--sort helpful] [--limit N]` |
+
+- The `search` commands are logged as searches: their items are leads. Read the thread or video before you cite it.
+- Cite only URLs these commands returned. An x.com URL from anywhere else (a page, a search result, another model) gets `web read` before you quote or count it.
+- Reddit reads come from the Arctic Shift archive. The page's `note:` lines give the capture time: quote scores and comment counts as of then. A thread too new for the archive returns `not_found`; `web read` its URL for the live page, which holds only the top slice of comments.
+- YouTube: read the `transcript:` line before quoting words. `ok` or `partial` (rerun with a larger `--words`) has words; `youtube-automatic` captions get names and terms wrong, so say so. Any other status means no transcript: cite the video, not its words. Cite a moment as `https://youtu.be/<id>?t=<M>m<S>s`.
+- X posts list their photos and videos as `media:` lines. When a post's point is in media you did not open, say so.
+- App Store reviews are dated customer examples; Apple's feed lags a day or two and its completeness is unknown, so never turn them into a complaint rate.
+- Errors: `rate_limited` or `blocked` (exit 1) means stop that source for the rest of the assignment and record it in toolHealth: never retry or route around it. `config` goes to the orchestrator as printed; never fix setup yourself. `upstream_error`, `network_error` and `timeout` exit 75: rerun once.
+- Not available: Reddit search and signed-in X, which act as Nate's accounts. `web x search` uses only the public route, down (HTTP 503) since 2026-11-19. Find Reddit threads with `web search "<topic>" --site reddit.com --provider tinyfish` (Exa returns nothing for reddit.com). For X search, `xurl` (X API v2; each post returned bills Nate's credits, so 10 to 20 per call): always `tweet.fields=created_at,public_metrics,note_tweet&expansions=author_id&user.fields=username`; recent search covers about 7 days. Then `web read` each post you cite.
+
+### Walls and exit codes
+
 - `browser` only for a load-bearing page every route above failed (login wall, interactive page): one attempt, then record it in toolHealth.
 
 Don't guess URLs: find papers by search (`--type paper`), docs from their root or `<root>/llms.txt`, repo files with `--tree`. Known walls: huggingface.co/api returns 401 on gated repos (read the HTML card, `blob/main/LICENSE.md`, or the GitHub mirror); civitai mature cards need the anonymous `civitai.com/api/v1/models/<id>`; JS-heavy vendor blogs can come back empty (read the same release's HF card or GitHub README).
@@ -43,7 +71,7 @@ Confidence:
 - medium: one credible primary, or two independent secondary roots, limits stated.
 - low: vendor, aggregator or reporting only, a lone anecdote, stale or undated, or an unresolved conflict.
 
-Pages on reddit.com, wikipedia.org, news.ycombinator.com, quora.com, medium.com, substack.com, linkedin.com and X cap a claim at medium (low without a second independent root) whatever you label them. All-high work is read as uncalibrated. "No controlled benchmark found" is a finding; never invent a range.
+Pages on reddit.com, wikipedia.org, news.ycombinator.com, quora.com, medium.com, substack.com, linkedin.com and X cap a claim at medium (low without a second independent root) whatever you label them. App Store reviews and YouTube comments are anecdotes. All-high work is read as uncalibrated. "No controlled benchmark found" is a finding; never invent a range.
 
 ## Dig: NOTE.md
 
@@ -77,7 +105,7 @@ A Trail finds what is dense and rarely seen, which search does not rank first. W
 3. Add the leads it opens: the author's other writing, what it cites, the people replying to it or cited in it, the primary documents behind it, the same kind of source in other countries and languages (read non-English pages and translate what you keep).
 4. Rewrite `TRAIL.md` in place: objective, ranked leads (each with one line on why), deprioritized, kept (URL and what it adds), people worth following.
 
-Search only to find a thing a page you read names (a cited paper, an author's site, a document by its title), never to choose the next lead and never for names you already know: the well-known names are what a search returns anyway, and a Trail exists to get past them. Leads come from what you read. X: the free fxtwitter `curl` above for single posts; `xurl` replies only for seed threads, 10 to 20 per call (each post read costs Nate credits). Stop at the budget, or when several leads in a row add no new person or argument, and record why.
+Search only to find a thing a page you read names (a cited paper, an author's site, a document by its title), never to choose the next lead and never for names you already know: the well-known names are what a search returns anyway, and a Trail exists to get past them. Leads come from what you read. X: `web x thread` and `web x replies` on seed posts, `web x timeline` for a person worth following; Hacker News threads (`web hn read`) and talks (`web youtube read`) are leads like any page. Stop at the budget, or when several leads in a row add no new person or argument, and record why.
 
 ```
 # <topic>
@@ -115,7 +143,7 @@ Trail · as of YYYY-MM-DD · <run-slug>
      "readDepth": "page|full|social-thread|source-code|measured", "datum": "short quote copied from the page, a number, or file:line"}],
    "confidence": "high|medium|low", "caveats": []}],
  "contradictions": [{"topic": "", "positions": [], "resolution": "resolved, or unresolved and why"}],
- "gaps": [], "toolHealth": [{"surface": "search|read|reddit|github|x|browser", "outcome": "ok|partial|failed", "detail": "exact error"}],
+ "gaps": [], "toolHealth": [{"surface": "search|read|github|x|reddit|hn|youtube|linkedin|appstore|browser", "outcome": "ok|partial|failed", "detail": "exact error"}],
  "queries": [], "uniqueSourceCount": 0, "fetchedUrlCount": 0}
 ```
 
