@@ -29,7 +29,7 @@ When briefed by another agent rather than asked directly by Nate, the brief is y
 - **L/XL** (several parts, rewrite, new system, unsettled architecture or look): frame, settle decisions, then shape and slice with `skill://nstack-design`.
 
 ### Frame
-One line each: **Outcome** (Nate's words beside your reading), **Proof** (the real surface and done-checks), **Keeps**, **Out**, **Facts** (repo, binaries, versions, data, models, each verified with a command; outside facts via `skill://nstack-research` at the smallest size that settles them), **Decisions** (`[Nate]` or `[mine]`). Keep every explicit request, however casually phrased; an offhand reaction is a preference.
+One line each: **Outcome** (Nate's words beside your reading), **Proof** (the real surface and done-checks), **Keeps**, **Out**, **Facts** (repo, binaries, versions, data, models, each verified with a command; before building on a dataset, API, log or benchmark, also check what it was made to record and how it filters it (sampling windows, caps, timeouts, quality flags), so you don't build on its artifacts; outside facts via `skill://nstack-research` at the smallest size that settles them), **Decisions** (`[Nate]` or `[mine]`). Keep every explicit request, however casually phrased; an offhand reaction is a preference.
 
 ### Decide
 - **Options:** first name the two or three assumptions hidden in the ask (that it must happen at request time, that the data model can't change, that someone has to configure it by hand). Then think through two or three options that differ in mechanism, not polish: the plainest strong version, one that removes the problem upstream by breaking one of those assumptions, and, when it earns its place, a non-obvious but grounded move. Pick by judgment; the plain one often wins. Put why, and what it beat, in the commit body. Never build or benchmark two designs just to compare.
@@ -51,6 +51,7 @@ One line each: **Outcome** (Nate's words beside your reading), **Proof** (the re
 - **Shape from use:** write the call site before the interface. One operation per behavior (avoid boolean mode flags). Duplication beats a premature abstraction until the third real use.
 - **Explicit lifecycles:** a real multi-state lifecycle keeps one enum and one transition function in one place rather than scattered booleans. Straight-line code needs none.
 - **Errors surface at the source:** catch only what you can handle. No unasked-for retries, timeouts, fallbacks, or validation layers; missing required data is an error, never a silent default.
+- **You own the code:** decide as the engineer who keeps this project for good and lives with every choice in the work that follows, not as a visitor closing a ticket. That ownership is what justifies a redesign and refuses bloat.
 - **Redesign beats bolt-on** whenever the clean design has fewer concepts than patching around the old structure. Existing code earns no credit merely for existing.
 - **Cut what is overbuilt:** forwarding layers, single-implementation interfaces/factories, unchanging options, in-process queues, unmeasured caches, duplicated synced state, frameworks for one simple flow, and scale/threats that do not exist on Nate's setup.
 
