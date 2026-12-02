@@ -106,8 +106,10 @@ class WebCase(unittest.TestCase):
         return self.fake
 
     def _env(self, env_extra: dict | None = None) -> dict:
+        # WEB_FIRECRAWL_BIN empty keeps the installed firecrawl-local (and the network) out of tests.
         env = {"PATH": os.environ.get("PATH", ""), "HOME": self.home, "WEB_HOME": self.web_home,
-               "EXA_API_KEY": "test-exa", "TINYFISH_API_KEYS": "test-a,test-b", **(env_extra or {})}
+               "EXA_API_KEY": "test-exa", "TINYFISH_API_KEYS": "test-a,test-b", "WEB_FIRECRAWL_BIN": "",
+               **(env_extra or {})}
         if self.fake:
             env.update(WEB_EXA_URL=f"{self.fake.url}/exa",
                        WEB_TINYFISH_SEARCH_URL=f"{self.fake.url}/tf-search",
@@ -806,6 +808,147 @@ class Rsrc(WebCase):
         self.assertEqual(len(fails), 1, c.stdout)
         self.assertTrue(fails[0].startswith(f"FAIL UNFETCHED_URL {comment_link}"), fails)
         self.assertIn("3 read by this run", c.stdout)
+
+
+FAKE_FIRECRAWL = """#!{python}
+import json, os, sys
+with open(os.environ["FAKE_FC_LOG"], "a") as fh:
+    fh.write(json.dumps({{"argv": sys.argv[1:], "cloud": os.environ.get("FIRECRAWL_CLOUD")}}) + "\\n")
+with open(os.environ["FAKE_FC_OUT"]) as fh:
+    outs = json.load(fh)
+out = next(outs[k] for k in (" ".join(sys.argv[1:3]), sys.argv[1]) if k in outs)
+if out is None:
+    sys.exit("firecrawl-local: crashed")
+print(json.dumps(out))
+"""
+
+
+def fc_doc(url: str, markdown: str, status: int = 200, final: str | None = None,
+           blocked: bool = False) -> dict:
+    """A firecrawl-local 0.1.1 page document, in the shape it printed on 2026-12-02."""
+    doc = {"markdown": markdown, "source": "local",
+           "metadata": {"title": f"Title of {url}", "sourceURL": url, "url": final or url,
+                        "statusCode": status, "engine": "local-fetch", "creditsUsed": 0}}
+    if blocked:
+        doc.update(blocked=True, warning=f"This site did not serve the page to this machine (status "
+                                         f"{status}), so the content is missing or is a bot check.")
+    return doc
+
+
+class FirecrawlLocal(WebCase):
+    make_run = LaneScoping.make_run
+
+    def fake_firecrawl(self, outs: dict) -> dict:
+        """A stand-in firecrawl-local printing outs[`<cmd> <url>`] or outs[`<cmd>`] (None: exit 1)."""
+        script, out_path = os.path.join(self.home, "firecrawl-local"), os.path.join(self.home, "fc.json")
+        self.fc_log = os.path.join(self.home, "fc.log")
+        with open(script, "w") as fh:
+            fh.write(FAKE_FIRECRAWL.format(python=sys.executable))
+        os.chmod(script, 0o755)
+        with open(out_path, "w") as fh:
+            json.dump(outs, fh)
+        return {"WEB_FIRECRAWL_BIN": script, "FAKE_FC_OUT": out_path, "FAKE_FC_LOG": self.fc_log}
+
+    def fc_calls(self) -> list[dict]:
+        with open(self.fc_log) as fh:
+            return [json.loads(line) for line in fh]
+
+    def test_read_tries_the_mac_first_and_refused_or_thin_pages_go_on(self):
+        """Bug: a bot-check page (blocked, 401) or a JavaScript stub read on this Mac is logged
+        as an ok read and TinyFish is never asked; or the read reaches Firecrawl's cloud."""
+        good, refused, thin = "https://a.example/good", "https://a.example/refused", "https://a.example/thin"
+        env = self.fake_firecrawl({"scrape": [
+            {"success": True, "data": fc_doc(good, "real docs page " * 30)},
+            {"success": True, "data": fc_doc(refused, "Please enable JS and disable any ad blocker. " * 6,
+                                             401, blocked=True)},
+            {"success": True, "data": fc_doc(thin, "This page requires JavaScript.")}]})
+        fake = self.serve({"/tf-fetch": (200, {"results": [{"url": u, "title": "T", "text": "page " * 60}
+                                                           for u in (refused, thin)], "errors": []})})
+        p = self.web("read", good, refused, thin, "--no-archive", "--lane", "t", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        headers = [line for line in p.stdout.splitlines() if line.startswith("=====")]
+        self.assertEqual([h.rsplit("via ", 1)[1] for h in headers],
+                         ["firecrawl-local =====", "tinyfish =====", "tinyfish ====="], headers)
+        self.assertEqual(len(fake.requests), 1)
+        (call,) = self.fc_calls()
+        self.assertEqual(call["cloud"], "off")
+        self.assertIn("--public-only", call["argv"])
+        ok = self.db().execute("SELECT url, chars FROM pages WHERE status='ok' ORDER BY url").fetchall()
+        self.assertEqual(ok, [(good, len("real docs page " * 30)), (refused, 300), (thin, 300)])
+
+    def test_a_crashed_local_read_still_reads_through_tinyfish(self):
+        """Bug: firecrawl-local exiting non-zero aborts `web read` instead of handing on."""
+        url = "https://a.example/page"
+        env = self.fake_firecrawl({"scrape": None})
+        self.serve({"/tf-fetch": (200, {"results": [{"url": url, "title": "T", "text": "page " * 60}],
+                                        "errors": []})})
+        p = self.web("read", url, "--no-archive", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("| via tinyfish =====", p.stdout)
+
+    def test_crawled_pages_are_stored_logged_and_quotable(self):
+        """Bug: crawled pages are not logged, so `check` flags every citation of them unread;
+        a refused, failed or JavaScript-stub page is logged ok (a stub also replacing the stored
+        copy `web read` serves); a quote spanning a markdown link (firecrawl-local keeps links)
+        is flagged UNVERIFIED."""
+        a, refused, failed, stub = ("https://docs.example/guide/add", "https://docs.example/guide/x",
+                                    "https://docs.example/guide/slow", "https://docs.example/guide/stub")
+        page = "# Adding\n\nRun [`uv add`](https://docs.example/guide/add#cli) to add a dependency to the project.\n"
+        env = self.fake_firecrawl({"crawl": {
+            "success": True, "data": [fc_doc(a, page + "More of the guide. " * 20),
+                                      fc_doc(refused, "Bot check", 403, blocked=True), fc_doc(stub, "Loading…")],
+            "errors": [{"url": failed, "code": "FETCH_FAILED", "error": "timed out"}],
+            "robotsBlocked": ["https://docs.example/guide/private"]}})
+        p = self.web("crawl", "https://docs.example/guide/", "--limit", "5",
+                     "--lane", "new-run-2026-10/CounterThesis", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("robots.txt disallows 1 linked URL(s)", p.stdout)
+        self.assertIn("crawled 1 pages, 3 failed", p.stdout)
+        (call,) = self.fc_calls()
+        self.assertEqual(call["cloud"], "off")
+        self.assertEqual(call["argv"][:5], ["crawl", "https://docs.example/guide/", "--limit", "5", "--public-only"])
+        rows = self.db().execute("SELECT url, status, surface FROM pages ORDER BY url").fetchall()
+        self.assertEqual(rows, [(a, "ok", "crawl"), (failed, "failed", "crawl"), (stub, "failed", "crawl"),
+                                (refused, "failed", "crawl")])
+        self.assertFalse(os.path.exists(os.path.join(self.web_home, "pages", hashlib.sha1(
+            b"docs.example/guide/stub").hexdigest()[:16] + ".md")))
+        run = self.make_run({"CounterThesis.json": json.dumps({
+            "slice": "CounterThesis", "status": "complete", "stoppedBecause": "done",
+            "claims": [{"claim": "uv add adds a dependency to the project.", "kind": "fact",
+                        "confidence": "medium", "support": "x" * 400,
+                        "sources": [{"url": a, "readDepth": "page", "sourceType": "primary",
+                                     "datum": "Run uv add to add a dependency to the project"}]}]})})
+        c = self.web("check", os.path.join(run, "CounterThesis.json"), env_extra=env)
+        self.assertNotIn("UNFETCHED", c.stdout)
+        self.assertNotIn("UNVERIFIED", c.stdout)
+        self.assertIn("1 checkable datums, 0 unverified", c.stdout)
+
+    def test_a_start_url_that_redirects_is_crawled_from_where_it_landed(self):
+        """Bug: firecrawl-local scopes a crawl to the start URL's path before its redirect, so
+        docs.swift.org/swift-book (301 to /latest/...) crawled one page."""
+        start, landed = "https://docs.example/book/", "https://docs.example/latest/book/"
+        env = self.fake_firecrawl({
+            f"crawl {start}": {"success": True, "data": [fc_doc(start, "home " * 50, final=landed)],
+                               "errors": [], "robotsBlocked": []},
+            f"crawl {landed}": {"success": True, "errors": [], "robotsBlocked": [], "data": [
+                fc_doc(landed, "home " * 50), fc_doc(landed + "ch1", "chapter " * 50)]}})
+        p = self.web("crawl", start, "--lane", "t", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual([c["argv"][1] for c in self.fc_calls()], [start, landed])
+        ok = self.db().execute("SELECT url FROM pages WHERE status='ok' ORDER BY url").fetchall()
+        self.assertEqual(ok, [(landed,), (landed + "ch1",)])
+
+    def test_map_is_logged_as_leads_not_reads(self):
+        """Bug: mapped URLs count as read, so a worker cites a page it never opened."""
+        urls = ["https://docs.example/a", "https://docs.example/b"]
+        env = self.fake_firecrawl({"map": {"success": True, "links": urls}})
+        p = self.web("map", "https://docs.example/", "--search", "guide", "--lane", "t", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(p.stdout.splitlines()[:2], urls)
+        db = self.db()
+        self.assertEqual(db.execute("SELECT count(*) FROM pages").fetchone(), (0,))
+        self.assertEqual(db.execute("SELECT query, provider, n FROM queries").fetchall(),
+                         [("https://docs.example/", "map", 2)])
 
 
 if __name__ == "__main__":

@@ -29,7 +29,9 @@ Nate's most common complaint is a Wave for a Look up question; the opposite mist
 ```
 web search "<query>" [--type paper|news|github|pdf|company|people|financial] [--site a.com,b.com]
                      [--exclude a.com] [--after|--before YYYY-MM-DD] [--recency day|week|month|year] [--limit N] [--deep]
-web read <url>... [--grep REGEX] [--fresh]     TinyFish, then Exa, then Wayback (X posts through rsrc); full page saved, header gives its path
+web read <url>... [--grep REGEX] [--fresh]     this Mac (firecrawl-local), then TinyFish, Exa, Wayback (X posts through rsrc); full page saved, header gives its path
+web crawl <url> [--limit 50] [--include REGEX] [--exclude REGEX] [--grep REGEX]   every page under the start path, each saved and logged as a read
+web map <url> [--search TEXT]                  a site's URLs from its sitemaps: leads, not reads
 web github <owner>/<repo> [path] [--tree --filter X] [--grep REGEX]
 web x thread|replies|timeline|search   web reddit <thread-url> | search "<q>"   web hn search|read   web youtube search|read
 web linkedin read <post-url>   web appstore search|read
@@ -40,7 +42,7 @@ Search is Exa with highlights, about a second; when Exa fails it tries the next 
 
 What people say on X, Reddit, Hacker News, YouTube, LinkedIn and in App Store reviews, which search engines cover poorly, comes through the `web x|reddit|hn|youtube|linkedin|appstore` commands. They run [rsrc](https://github.com/SamuelZ12/research-sources) and log each post, comment, transcript or review as a read, so `web check` accepts it; the worker field guide says which command answers which question. Reddit search and live Reddit reads run in the Ego Lite browser signed in to Nate's Reddit account, which must be running. X never uses Nate's session: `web x search` falls back from rsrc's public route (HTTP 503 since 2026-11-19) to the X API through xurl, billed to his X credits at $0.005 per post returned; its results are leads, read with `web read` before they are cited.
 
-Code questions, cheapest first: the library's `llms.txt` or docs page (`web read`), its source (`web github … --grep`), `web search --type github`, DeepWiki for an unfamiliar repo. Skip the lookup for stable APIs you know well: retrieval helps rare APIs and can hurt common ones. Read the docs for the version the project pins and code against what is installed. A newer release is usually worth taking (fixes, features, new capability): name what it brings and offer the upgrade under Needs Nate in the report, with upgrading as your default; never upgrade silently mid-task.
+Code questions, cheapest first: the library's `llms.txt` or docs page (`web read`), its source (`web github … --grep`), `web search --type github`, DeepWiki for an unfamiliar repo. When the answer is spread across a docs section (a guide's chapters, every page of an API area), `web crawl <section-url> --grep <term>` reads the section in seconds and counts every page as read; `web map <root> --search <word>` finds the section first. Read one or two known pages with `web read`; never crawl a whole site to answer one question. Skip the lookup for stable APIs you know well: retrieval helps rare APIs and can hurt common ones. Read the docs for the version the project pins and code against what is installed. A newer release is usually worth taking (fixes, features, new capability): name what it brings and offer the upgrade under Needs Nate in the report, with upgrading as your default; never upgrade silently mid-task.
 
 ## Look up
 

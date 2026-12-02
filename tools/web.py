@@ -4,6 +4,8 @@
   web search "<query>" [--type T] [--site D,..] [--exclude D,..] [--after DATE] [--before DATE]
              [--recency day|week|month|year] [--limit N] [--deep] [--provider P] [--json]
   web read <url>... [--grep REGEX] [--context N] [--max-chars N] [--fresh] [--no-archive] [--json]
+  web crawl <url> [--limit N] [--max-depth N] [--include REGEX] [--exclude REGEX] [--entire-domain] [--grep REGEX]
+  web map <url> [--search TEXT] [--limit N]
   web github <owner>/<repo> [<path>] [--ref R] [--tree] [--filter S] [--grep REGEX]
   web x read|thread|replies|timeline|search <url|id|handle|query> [rsrc flags]
   web reddit <thread-or-comment-url> [--comments N] [--backend ego-browser]   web reddit search "<query>"
@@ -15,9 +17,10 @@
   web log [--since DATE]    web keys [--test]    web gc [--days N]    web mcp
 
 Search asks Exa; when Exa fails it falls back to TinyFish, Brave, Serper, then Parallel,
-and says which answered. Read serves a stored copy under a day old, else TinyFish, then
-Exa, then the Wayback Machine; X post URLs are read through rsrc first. The x, reddit, hn,
-youtube, linkedin and appstore commands run rsrc (github.com/SamuelZ12/research-sources)
+and says which answered. Read serves a stored copy under a day old, else firecrawl-local on
+this Mac, then TinyFish, Exa, then the Wayback Machine; X post URLs are read through rsrc
+first. Crawl and map run firecrawl-local with its cloud off and robots.txt honoured. The x,
+reddit, hn, youtube, linkedin and appstore commands run rsrc (github.com/SamuelZ12/research-sources)
 on its public routes only. Every page read is saved under $WEB_HOME/pages and
 logged per lane (--lane or WEB_LANE; a run's lanes are <run-slug>/<Lane>) in
 $WEB_HOME/ledger.db, which check, digest and log read. check also has a decision model
@@ -71,7 +74,7 @@ DIGEST_HARD_LIMIT = 50000   # the harness elides output above this
 MAX_SELECTORS = 20
 SNIPPET_CHARS = 320         # keeps a 10-result search near 5k chars
 STORE_MAX_AGE = 24 * 3600   # older stored copies are read again (prices, versions, thin reads)
-THIN_CHARS = 200            # a TinyFish read this short is often a JS stub: Exa is asked too
+THIN_CHARS = 200            # a read this short is often a JS stub: the next route is asked too
 THIN_PAGE_CHARS = 500       # check warns on a citation whose best read is shorter
 
 # TinyFish's published per-key ceilings (30 searches, 150 fetched URLs a
@@ -922,6 +925,82 @@ def exa_read(urls: list[str], fresh: bool) -> dict[str, dict]:
     return out
 
 
+# -------------------------------------------------------- firecrawl-local
+#
+# firecrawl-local (crates.io, AGPL-3.0; github.com/firecrawl/firecrawl, apps/local) fetches
+# and cleans pages on this Mac, rendering JavaScript pages in the installed Chrome and parsing
+# PDFs locally. It runs with FIRECRAWL_CLOUD=off, so no page, search or blocked-page fallback
+# goes to Firecrawl's cloud, and with --public-only on scrape and crawl, so a page cannot steer
+# a read to localhost or the private network.
+
+FIRECRAWL_VERSION = "0.1.1"
+
+
+def firecrawl_exe() -> str | None:
+    """The binary; WEB_FIRECRAWL_BIN overrides it, and set empty turns local reads off.
+    ~/.cargo/bin is where `cargo install` puts it; MCP hosts can run web without it on PATH."""
+    if "WEB_FIRECRAWL_BIN" in os.environ:
+        return os.environ["WEB_FIRECRAWL_BIN"] or None
+    return (shutil.which("firecrawl-local")
+            or shutil.which("firecrawl-local", path=os.path.expanduser("~/.cargo/bin")))
+
+
+def firecrawl_run(args: list[str]):
+    """One firecrawl-local command, its JSON output."""
+    exe = firecrawl_exe()
+    if not exe:
+        raise Fatal("firecrawl-local is not installed: "
+                    f"cargo install firecrawl-local --version {FIRECRAWL_VERSION} --locked")
+    p = subprocess.run([exe, *args], env={**os.environ, "FIRECRAWL_CLOUD": "off"},
+                       capture_output=True, text=True)
+    if p.returncode:
+        raise Fatal(f"firecrawl-local {args[0]} exited {p.returncode}: {p.stderr.strip()[-400:]}")
+    try:
+        return json.loads(p.stdout)
+    except ValueError as exc:
+        raise Fatal(f"firecrawl-local {args[0]}: unreadable output: {exc}")
+
+
+def local_problem(doc: dict) -> str | None:
+    """Why a firecrawl-local page is not a read: the site refused this machine (a bot check,
+    status 4xx/5xx), firecrawl-local warned it is incomplete, or it is under THIN_CHARS (a
+    JavaScript stub, which must neither count as read nor replace a stored copy); None for
+    a good page."""
+    status = (doc.get("metadata") or {}).get("statusCode") or 200
+    if doc.get("blocked") or doc.get("warning"):
+        return f"{doc.get('warning') or 'blocked'} status={status}"
+    if status >= 400:
+        return f"status={status}"
+    chars = len((doc.get("markdown") or "").strip())
+    if chars < THIN_CHARS:
+        return f"thin: {chars} chars, a JavaScript stub or an empty page"
+    return None
+
+
+def local_result(doc: dict, url: str, route: str) -> dict:
+    m = doc.get("metadata") or {}
+    return {"url": url, "final_url": m.get("url"), "title": m.get("title"),
+            "text": doc.get("markdown") or "", "route": route}
+
+
+def local_read(urls: list[str]) -> dict[str, dict]:
+    """Pages firecrawl-local read well, {requested url: result}. A failed page or one with a
+    local_problem is left out, so the paid routes after it get their turn."""
+    if not urls or not firecrawl_exe():
+        return {}
+    try:
+        out = firecrawl_run(["scrape", "--public-only", *urls])
+    except Fatal as exc:
+        note(f"local read failed: {exc}")
+        return {}
+    got: dict[str, dict] = {}
+    for u, item in zip(urls, out if isinstance(out, list) else [out]):   # answers keep argument order
+        doc = item.get("data") if item.get("success") else None
+        if doc and not local_problem(doc):
+            got[u] = local_result(doc, u, "firecrawl-local")
+    return got
+
+
 def page_text(r: dict) -> str:
     text = r.get("text")
     return text if isinstance(text, str) else json.dumps(text, indent=1)
@@ -1104,8 +1183,8 @@ def emit_fetch(payload: dict, pending: list[str], a: argparse.Namespace,
 
 
 def run_read(a: argparse.Namespace) -> int:
-    """X posts through rsrc; the rest from the store, then TinyFish, then Exa, then Wayback;
-    results in argument order. A local file (a store path from an earlier header) is
+    """X posts through rsrc; the rest from the store, then firecrawl-local, TinyFish, Exa, then
+    Wayback; results in argument order. A local file (a store path from an earlier header) is
     printed from disk, unlogged."""
     local = [u for u in a.urls if not re.match(r"^[a-z][a-z0-9+.-]*://", u, re.I)
              and os.path.isfile(os.path.expanduser(u))]
@@ -1133,6 +1212,8 @@ def run_read(a: argparse.Namespace) -> int:
             hits.append(hit)
         else:
             live.append(u)
+    on_mac = local_read(list(dict.fromkeys(live))) if not shaped else {}
+    live = [u for u in live if u not in on_mac]
     payload, pending = fetch_urls(live, a) if live else ({"results": [], "errors": []}, [])
     errors = payload["errors"]
     # A TinyFish result under THIN_CHARS is often a JavaScript stub: ask Exa too, keep the longer.
@@ -1154,10 +1235,84 @@ def run_read(a: argparse.Namespace) -> int:
     if not a.no_archive:
         payload["results"] += wayback_recover([e for e in errors if not e.get("recovered")], a)
     order = {u: i for i, u in reversed(list(enumerate(a.urls)))}
-    payload["results"] = sorted(hits + x_results + payload["results"],
+    payload["results"] = sorted(hits + x_results + list(on_mac.values()) + payload["results"],
                                 key=lambda r: order.get(r.get("url"), len(order)))
     payload["errors"] += x_errors
     return emit_fetch(payload, pending, a)
+
+
+def run_crawl(a: argparse.Namespace) -> int:
+    """Crawl a site with firecrawl-local; every page is stored and logged like a read, and
+    printed as an index line (or its --grep windows)."""
+    args = ["crawl", a.url, "--limit", str(a.limit), "--public-only"]
+    if a.max_depth is not None:
+        args += ["--max-depth", str(a.max_depth)]
+    if a.entire_domain:
+        args.append("--entire-domain")
+    for flag, regexes in (("--include", a.include), ("--exclude", a.exclude)):
+        for r in regexes or []:
+            args += [flag, r]
+    start = time.time()
+    out = firecrawl_run(args)
+    pages = out.get("data") or []
+    # Workaround for firecrawl-local 0.1.1: it scopes a crawl to the start URL's path before
+    # redirects, so a start URL that redirects (docs.swift.org/swift-book/... to /latest/...)
+    # yields that one page. Crawl again from where it landed.
+    landed = (pages[0].get("metadata") or {}).get("url") if len(pages) == 1 else None
+    if landed and canon_url(landed) != canon_url(a.url):
+        note(f"{a.url} redirected to {landed}; crawling from there")
+        args[1] = landed
+        out = firecrawl_run(args)
+        pages = out.get("data") or []
+    ok = 0
+    for doc in pages:
+        m = doc.get("metadata") or {}
+        url = m.get("sourceURL") or m.get("url") or ""
+        problem = local_problem(doc)
+        if problem:
+            LEDGER.record_page(url=url, final_url=m.get("url"), title=m.get("title"), chars=0,
+                               status="failed", error=problem, path=None, surface="crawl")
+            print(f"!!!!! READ FAILED {url} :: {problem}")
+            continue
+        r = local_result(doc, url, "firecrawl-local crawl")
+        path = store_page(r, r["text"], "markdown", "crawl", True)
+        LEDGER.record_page(url=url, final_url=r["final_url"], title=r["title"], chars=len(r["text"]),
+                           status="ok", error=None, path=path, surface="crawl")
+        ok += 1
+        if a.grep_re is None:
+            print(f"{len(r['text']):>7}  {path}  {url} | {r['title'] or '(untitled)'}")
+        elif a.grep_re.search(r["text"]):
+            print_matches(r, r["text"], path, a.grep_re, a.context)
+    errors = out.get("errors") or []
+    for e in errors:
+        err = f"{e.get('code')}: {e.get('error')}"
+        LEDGER.record_page(url=e.get("url") or "", final_url=None, title=None, chars=0,
+                           status="failed", error=err, path=None, surface="crawl")
+        print(f"!!!!! READ FAILED {e.get('url')} :: {err}")
+    skipped = out.get("robotsBlocked") or []
+    if skipped:
+        print(f"robots.txt disallows {len(skipped)} linked URL(s), not read: "
+              + " ".join(skipped[:5]) + (" …" if len(skipped) > 5 else ""))
+    failed = len(pages) - ok + len(errors)
+    print(f"\n[web] crawled {ok} pages" + (f", {failed} failed" if failed else "")
+          + f" in {time.time() - start:.0f}s"
+          + (f"; limit {a.limit} reached, raise --limit or narrow with --include" if len(pages) >= a.limit else "")
+          + "; full text at the store paths")
+    return 0
+
+
+def run_map(a: argparse.Namespace) -> int:
+    """A site's URLs from its sitemaps and start page, logged as a query: leads, not reads."""
+    args = ["map", a.url, "--limit", str(a.limit)] + (["--search", a.search] if a.search else [])
+    links = firecrawl_run(args).get("links") or []
+    LEDGER.record_query(a.url, {"limit": a.limit, **({"search": a.search} if a.search else {})},
+                        "map", len(links))
+    for u in links:
+        print(u)
+    print(f"\n[web] {len(links)} URLs on {a.url}"
+          + (" (limit reached; narrow with --search or raise --limit)" if len(links) >= a.limit else "")
+          + "; read or crawl one before citing it")
+    return 0
 
 
 # ------------------------------------------------------------------ rsrc
@@ -1643,7 +1798,7 @@ X_SITE_HOSTS = {"docs.x.com", "developer.x.com", "developer.twitter.com", "help.
                 "help.twitter.com", "about.x.com", "business.x.com", "blog.x.com", "blog.twitter.com"}
 UGC_HOSTS = X_HOSTS + ("reddit.com", "wikipedia.org", "news.ycombinator.com", "quora.com",
                        "medium.com", "substack.com", "linkedin.com")
-LOGGED_SURFACES = {"search", "fetch", "github", *RSRC_ACTIONS}
+LOGGED_SURFACES = {"search", "fetch", "crawl", "map", "github", *RSRC_ACTIONS}
 DOC_NAMES = ("SYNTHESIS.md", "SYNTHESIS.json", "NOTE.md", "MAP.md")
 _NOT_USED = re.compile(r"\bnot (invoked|used|required|needed|called|attempted)\b|\bunused\b|"
                        r"\bno (browser|reddit|github|search|x) (use|calls?|reads?|fetch(es)?)\b|"
@@ -1655,6 +1810,7 @@ _QUOTES = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": 
 def norm_text(s: str) -> str:
     s = (s or "").lower().translate(_QUOTES)
     s = re.sub(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]", "-", s)
+    s = re.sub(r"!?\[([^\]]*)\]\([^)\s]*\)", r"\1", s)   # a markdown link reads as its text
     s = re.sub(r"[`*_>#|\[\]()]", "", s)
     return re.sub(r"\s+", " ", s).strip()
 
@@ -1968,7 +2124,7 @@ def check_dossier(path: str, explicit_lane: str | None = None) -> dict:
         seen = {p["surface"] for p in rows}
         for q in LEDGER.queries(lane, since):
             p = q["provider"]
-            seen.add(p if p == "github" or p in RSRC_ACTIONS else "search")
+            seen.add(p if p in ("github", "map") or p in RSRC_ACTIONS else "search")
         for t in tool_health:
             if not isinstance(t, dict):
                 continue
@@ -2607,9 +2763,9 @@ MCP_TOOLS = {t["name"]: t for t in [
                                       "description": "use only this provider"}}},
      "annotations": {"title": "Web search", "readOnlyHint": True, "openWorldHint": True}},
     {"name": "read", "title": "Read web pages",
-     "description": "Read web pages as text: a stored copy under a day old, else TinyFish, Exa, then the Wayback "
-                    "Machine. Each page header names its store path and route. grep returns only "
-                    "the passages around matches.",
+     "description": "Read web pages as text: a stored copy under a day old, else firecrawl-local on this "
+                    "Mac, TinyFish, Exa, then the Wayback Machine. Each page header names its store path "
+                    "and route. grep returns only the passages around matches.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["urls"],
                      "properties": {
                          "urls": {**_STRINGS, "minItems": 1},
@@ -2802,12 +2958,34 @@ def build_parser() -> argparse.ArgumentParser:
         fp.add_argument("--json", action="store_true", help="the payload as JSON, with storePath")
         add_common(fp)
 
-    f = sub.add_parser("read", help="read pages: store, else TinyFish, Exa, Wayback")
+    f = sub.add_parser("read", help="read pages: store, else firecrawl-local, TinyFish, Exa, Wayback")
     f.add_argument("urls", nargs="+")
     add_read_opts(f)
     f.add_argument("--fresh", action="store_true", help="skip the stored copy and read live")
     f.add_argument("--no-archive", action="store_true", help="never fall back to the Wayback Machine")
     f.set_defaults(func=run_read)
+
+    cr = sub.add_parser("crawl", help="crawl a site with firecrawl-local; every page stored and logged")
+    cr.add_argument("url")
+    cr.add_argument("--limit", type=int, default=50, help="pages (default %(default)s)")
+    cr.add_argument("--max-depth", type=int, help="link depth from the start URL")
+    cr.add_argument("--include", action="append", metavar="REGEX", help="URL path must match (repeatable)")
+    cr.add_argument("--exclude", action="append", metavar="REGEX", help="skip URL paths matching (repeatable)")
+    cr.add_argument("--entire-domain", action="store_true",
+                    help="follow links anywhere on the site, not only under the start path")
+    cr.add_argument("--grep", action="append", metavar="REGEX",
+                    help="print windows around matches in each page instead of the index")
+    cr.add_argument("--context", type=int, default=DEFAULT_GREP_CONTEXT,
+                    help="chars each side of a --grep match (default %(default)s)")
+    add_common(cr, wait=False)
+    cr.set_defaults(func=run_crawl)
+
+    mp = sub.add_parser("map", help="list a site's URLs from its sitemaps and start page (firecrawl-local)")
+    mp.add_argument("url")
+    mp.add_argument("--search", help="only URLs containing this text")
+    mp.add_argument("--limit", type=int, default=500, help="URLs (default %(default)s)")
+    add_common(mp, wait=False)
+    mp.set_defaults(func=run_map)
 
     channel_help = {
         "x": "X posts: read, thread, replies, timeline; search (public route, else the paid X API via xurl)",
