@@ -29,7 +29,7 @@ Nate's most common complaint is a Wave for a Look up question; the opposite mist
 ```
 web search "<query>" [--type paper|news|github|pdf|company|people|financial] [--site a.com,b.com]
                      [--exclude a.com] [--after|--before YYYY-MM-DD] [--recency day|week|month|year] [--limit N] [--deep]
-web read <url>... [--grep REGEX] [--fresh]     this Mac (firecrawl-local), then TinyFish, Exa, Wayback (X posts through rsrc); full page saved, header gives its path
+web read <url>... [--grep REGEX] [--fresh]     PDFs through PyMuPDF4LLM, other pages through this Mac (firecrawl-local), then TinyFish, Exa, Wayback (X posts through rsrc); full page saved, header gives its path
 web crawl <url> [--limit 50] [--include REGEX] [--exclude REGEX] [--grep REGEX]   every page under the start path, each saved and logged as a read
 web map <url> [--search TEXT]                  a site's URLs from its sitemaps: leads, not reads
 web github <owner>/<repo> [path] [--tree --filter X] [--grep REGEX]

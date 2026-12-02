@@ -17,8 +17,9 @@
   web log [--since DATE]    web keys [--test]    web gc [--days N]    web mcp
 
 Search asks Exa; when Exa fails it falls back to TinyFish, Brave, Serper, then Parallel,
-and says which answered. Read serves a stored copy under a day old, else firecrawl-local on
-this Mac, then TinyFish, Exa, then the Wayback Machine; X post URLs are read through rsrc
+and says which answered. Read serves a stored copy under a day old, else PDFs through PyMuPDF4LLM
+(tools/pdf_text.py) and other pages through firecrawl-local on this Mac, then TinyFish, Exa,
+then the Wayback Machine; X post URLs are read through rsrc
 first. Crawl and map run firecrawl-local with its cloud off and robots.txt honoured. The x,
 reddit, hn, youtube, linkedin and appstore commands run rsrc (github.com/SamuelZ12/research-sources)
 on its public routes only. Every page read is saved under $WEB_HOME/pages and
@@ -47,6 +48,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -983,21 +985,117 @@ def local_result(doc: dict, url: str, route: str) -> dict:
             "text": doc.get("markdown") or "", "route": route}
 
 
-def local_read(urls: list[str]) -> dict[str, dict]:
-    """Pages firecrawl-local read well, {requested url: result}. A failed page or one with a
-    local_problem is left out, so the paid routes after it get their turn."""
+def local_read(urls: list[str]) -> tuple[dict[str, dict], list[str]]:
+    """Pages firecrawl-local read well, {requested url: result}, and the URLs it reported as PDFs
+    whether or not it read them well. A failed page or one with a local_problem is left out, so
+    the routes after it get their turn."""
     if not urls or not firecrawl_exe():
-        return {}
+        return {}, []
     try:
         out = firecrawl_run(["scrape", "--public-only", *urls])
     except Fatal as exc:
         note(f"local read failed: {exc}")
-        return {}
+        return {}, []
     got: dict[str, dict] = {}
+    pdfs: list[str] = []
     for u, item in zip(urls, out if isinstance(out, list) else [out]):   # answers keep argument order
-        doc = item.get("data") if item.get("success") else None
-        if doc and not local_problem(doc):
+        doc = item.get("data") or {}
+        if (doc.get("metadata") or {}).get("contentType") == "application/pdf":
+            pdfs.append(u)
+        if item.get("success") and doc and not local_problem(doc):
             got[u] = local_result(doc, u, "firecrawl-local")
+    return got, pdfs
+
+
+# -------------------------------------------------------- PDFs
+#
+# firecrawl-local's PDF parser drops letters beside the soft hyphens some PDFs store mid-word
+# (it kept 78% of a 1,461-page book's words, PyMuPDF4LLM 99.9%) and refuses any response over
+# 32 MB. A PDF is therefore downloaded and read by tools/pdf_text.py instead: URLs that look like
+# PDFs go there first, and a URL firecrawl-local reports as a PDF goes there after it. pdf_text
+# runs with --ocr --work: PyMuPDF4LLM for pages with text and Apple Vision for scanned pages,
+# which is licensed for any material, so no page of a mixed PDF is silently dropped.
+# Measured in nstack local/research/tool-scan-2026-12 (2026-12-02).
+
+PDF_MAX_BYTES = 512 * 1024 * 1024
+PDF_TEXT = os.path.join(os.path.dirname(os.path.realpath(__file__)), "pdf_text.py")
+
+
+def looks_pdf(url: str) -> bool:
+    path = urllib.parse.urlsplit(url).path.lower()
+    return path.endswith(".pdf") or "/pdf/" in path
+
+
+def _check_peer(sock) -> None:
+    """Refuse a connection that reached this Mac or the private network. Checked on the socket
+    after it connects, so neither a redirect nor a DNS answer that changes between lookups can
+    steer a download there (WEB_PDF_PUBLIC_ONLY=0 lifts it for tests)."""
+    import ipaddress
+    addr = sock.getpeername()[0]
+    if os.environ.get("WEB_PDF_PUBLIC_ONLY") != "0" and not ipaddress.ip_address(addr.split("%")[0]).is_global:
+        sock.close()
+        raise OSError(f"{addr} is not a public address")
+
+
+class _PublicHTTP(http.client.HTTPConnection):
+    def connect(self):
+        super().connect()
+        _check_peer(self.sock)
+
+
+class _PublicHTTPS(http.client.HTTPSConnection):
+    def connect(self):
+        super().connect()
+        _check_peer(self.sock)
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PublicHTTP, req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPS, req, context=self._context)
+
+
+def pdf_read(urls: list[str]) -> dict[str, dict]:
+    """PDFs read by pdf_text.py, {requested url: result}. A URL that is not a PDF, cannot be
+    downloaded or cannot be parsed is left out, so the routes after it get their turn."""
+    got: dict[str, dict] = {}
+    # No proxy: a proxy on this Mac would be the connection's peer and fail the public check.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _PublicHTTPHandler, _PublicHTTPSHandler)
+    for u in urls:
+        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Macintosh) web-research/1.0",
+                                                 "Accept": "application/pdf,*/*"})
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as tmp:
+            try:
+                with opener.open(req, timeout=60) as r:
+                    final, size = r.geturl(), 0
+                    while chunk := r.read(1 << 20):
+                        size += len(chunk)
+                        if size > PDF_MAX_BYTES:
+                            raise ValueError(f"larger than {PDF_MAX_BYTES >> 20} MB")
+                        tmp.write(chunk)
+                tmp.flush()
+            except (OSError, ValueError, http.client.HTTPException) as exc:
+                note(f"pdf: download failed for {u}: {exc}")
+                continue
+            with open(tmp.name, "rb") as fh:
+                if fh.read(5) != b"%PDF-":
+                    continue
+            try:
+                p = subprocess.run([os.environ.get("WEB_PDF_TEXT_BIN") or PDF_TEXT, "--ocr", "--work", tmp.name],
+                                   capture_output=True, text=True)
+            except OSError as exc:
+                note(f"pdf: pdf_text could not start: {exc}")
+                continue
+        if p.returncode or len(p.stdout.strip()) < THIN_CHARS:
+            note(f"pdf: pdf_text could not read {u}: {p.stderr.strip()[-300:] or 'no text'}")
+            continue
+        title = next((line.lstrip("# ").strip().strip("*_ ") for line in p.stdout.splitlines()
+                      if line.startswith("#")), None)
+        got[u] = {"url": u, "final_url": final, "title": title, "text": p.stdout, "route": "pymupdf4llm"}
     return got
 
 
@@ -1183,9 +1281,9 @@ def emit_fetch(payload: dict, pending: list[str], a: argparse.Namespace,
 
 
 def run_read(a: argparse.Namespace) -> int:
-    """X posts through rsrc; the rest from the store, then firecrawl-local, TinyFish, Exa, then
-    Wayback; results in argument order. A local file (a store path from an earlier header) is
-    printed from disk, unlogged."""
+    """X posts through rsrc; the rest from the store, then PDFs through pdf_text.py, then
+    firecrawl-local, TinyFish, Exa, then Wayback; results in argument order. A local file (a
+    store path from an earlier header) is printed from disk, unlogged."""
     local = [u for u in a.urls if not re.match(r"^[a-z][a-z0-9+.-]*://", u, re.I)
              and os.path.isfile(os.path.expanduser(u))]
     for path in local:
@@ -1212,7 +1310,14 @@ def run_read(a: argparse.Namespace) -> int:
             hits.append(hit)
         else:
             live.append(u)
-    on_mac = local_read(list(dict.fromkeys(live))) if not shaped else {}
+    on_mac: dict[str, dict] = {}
+    if not shaped:
+        tried = [u for u in dict.fromkeys(live) if looks_pdf(u)]
+        on_mac = pdf_read(tried)
+        got, pdfs = local_read([u for u in dict.fromkeys(live) if u not in on_mac])
+        # A PDF firecrawl-local recognised by its content type, whatever its URL looks like;
+        # firecrawl-local's own text stays only when the PDF reader fails too.
+        on_mac |= got | pdf_read([u for u in pdfs if u not in tried])
     live = [u for u in live if u not in on_mac]
     payload, pending = fetch_urls(live, a) if live else ({"results": [], "errors": []}, [])
     errors = payload["errors"]
@@ -2763,8 +2868,9 @@ MCP_TOOLS = {t["name"]: t for t in [
                                       "description": "use only this provider"}}},
      "annotations": {"title": "Web search", "readOnlyHint": True, "openWorldHint": True}},
     {"name": "read", "title": "Read web pages",
-     "description": "Read web pages as text: a stored copy under a day old, else firecrawl-local on this "
-                    "Mac, TinyFish, Exa, then the Wayback Machine. Each page header names its store path "
+     "description": "Read web pages as text: a stored copy under a day old, else PDFs through PyMuPDF4LLM "
+                    "and other pages through firecrawl-local on this Mac, TinyFish, Exa, then the Wayback "
+                    "Machine. Each page header names its store path "
                     "and route. grep returns only the passages around matches.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["urls"],
                      "properties": {
@@ -2958,7 +3064,7 @@ def build_parser() -> argparse.ArgumentParser:
         fp.add_argument("--json", action="store_true", help="the payload as JSON, with storePath")
         add_common(fp)
 
-    f = sub.add_parser("read", help="read pages: store, else firecrawl-local, TinyFish, Exa, Wayback")
+    f = sub.add_parser("read", help="read pages: store, else PDFs via PyMuPDF4LLM, firecrawl-local, TinyFish, Exa, Wayback")
     f.add_argument("urls", nargs="+")
     add_read_opts(f)
     f.add_argument("--fresh", action="store_true", help="skip the stored copy and read live")

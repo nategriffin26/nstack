@@ -72,9 +72,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         route = next((v for k, v in self.server.routes.items() if self.path.startswith(k)),
                      (404, {"error": "no route"}))
         status, body, *extra = route(self) if callable(route) else route
-        data = json.dumps(body).encode()
+        raw = isinstance(body, bytes)   # a file such as a PDF, sent as is
+        data = body if raw else json.dumps(body).encode()
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "application/pdf" if raw else "application/json")
         self.send_header("Content-Length", str(len(data)))
         for name, value in (extra[0] if extra else {}).items():
             self.send_header(name, value)
@@ -949,6 +950,76 @@ class FirecrawlLocal(WebCase):
         self.assertEqual(db.execute("SELECT count(*) FROM pages").fetchone(), (0,))
         self.assertEqual(db.execute("SELECT query, provider, n FROM queries").fetchall(),
                          [("https://docs.example/", "map", 2)])
+
+
+FAKE_PDF_TEXT = """#!{python}
+import os, sys
+with open(sys.argv[-1], "rb") as fh:
+    head = fh.read(8)
+with open(os.environ["FAKE_PDF_LOG"], "a") as fh:
+    fh.write(" ".join(sys.argv[1:-1] + [head.decode("latin-1")]) + "\\n")
+print("# Book title\\n\\n" + "every word kept " * 40)
+"""
+
+
+class PdfRead(WebCase):
+    fake_firecrawl = FirecrawlLocal.fake_firecrawl
+
+    def fake_pdf_text(self) -> dict:
+        script, self.pdf_log = os.path.join(self.home, "pdf_text"), os.path.join(self.home, "pdf.log")
+        with open(script, "w") as fh:
+            fh.write(FAKE_PDF_TEXT.format(python=sys.executable))
+        os.chmod(script, 0o755)
+        return {"WEB_PDF_TEXT_BIN": script, "FAKE_PDF_LOG": self.pdf_log}
+
+    def pdf_reads(self) -> list[str]:
+        if not os.path.exists(self.pdf_log):
+            return []
+        with open(self.pdf_log) as fh:
+            return fh.read().splitlines()
+
+    def test_pdf_url_is_read_by_pymupdf4llm_not_firecrawl(self):
+        """Bug: a PDF goes to firecrawl-local, which drops letters beside soft hyphens (a 1,461-page
+        book kept 78% of its words) and refuses any PDF over 32 MB; or its scanned pages are dropped
+        silently, or read with a model whose licence excludes work material."""
+        fake = self.serve({"/book.pdf": (200, b"%PDF-1.7 fake book")})
+        env = {**self.fake_firecrawl({"scrape": None}), **self.fake_pdf_text(), "WEB_PDF_PUBLIC_ONLY": "0"}
+        url = f"{fake.url}/book.pdf"
+        p = self.web("read", url, "--no-archive", "--lane", "t", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("| Book title |", p.stdout)
+        self.assertIn("| via pymupdf4llm =====", p.stdout)
+        self.assertEqual(self.pdf_reads(), ["--ocr --work %PDF-1.7"])
+        self.assertFalse(os.path.exists(self.fc_log), "firecrawl-local was asked for the PDF")
+        ok = self.db().execute("SELECT url, status FROM pages").fetchall()
+        self.assertEqual(ok, [(url, "ok")])
+
+    def test_page_firecrawl_reports_as_a_pdf_is_read_again(self):
+        """Bug: a PDF whose URL has no .pdf keeps firecrawl-local's garbled text, or never reaches the
+        PDF reader because firecrawl-local's own read of it was thin or warned."""
+        fake = self.serve({"/paper": (200, b"%PDF-1.5 fake paper")})
+        url = f"{fake.url}/paper"
+        doc = fc_doc(url, "garbl d")
+        doc["metadata"]["contentType"] = "application/pdf"
+        env = {**self.fake_firecrawl({"scrape": [{"success": True, "data": doc}]}), **self.fake_pdf_text(),
+               "WEB_PDF_PUBLIC_ONLY": "0"}
+        p = self.web("read", url, "--no-archive", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("| via pymupdf4llm =====", p.stdout)
+        self.assertIn("every word kept", p.stdout)
+        self.assertNotIn("garbl d", p.stdout)
+
+    def test_pdf_link_to_a_private_address_is_not_downloaded(self):
+        """Bug: a PDF link on a page steers the download to this Mac or the private network."""
+        fake = self.serve({"/secret.pdf": (200, b"%PDF-1.7 private")})
+        url = f"{fake.url}/secret.pdf"
+        env = {**self.fake_firecrawl({"scrape": [{"success": True, "data": fc_doc(url, "page " * 60)}]}),
+               **self.fake_pdf_text()}
+        p = self.web("read", url, "--no-archive", env_extra=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(self.pdf_reads(), [])
+        self.assertIn("| via firecrawl-local =====", p.stdout)
 
 
 if __name__ == "__main__":
