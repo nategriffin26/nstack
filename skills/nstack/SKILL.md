@@ -57,7 +57,7 @@ One line each: **Outcome** (Nate's words beside your reading), **Proof** (the re
 
 ### Fixes
 - **Reproduce first:** Nate's report is ground truth. Reproduce on his real surface and rule out observer bugs, stale builds, wrong targets, and infrastructure before touching code. When something used to work, check what changed (`git log`, bisect).
-- **Test theories in parallel:** list plausible causes and probe all of them in one pass with runtime evidence instead of guessing sequentially. Two failed fixes on one theory means questioning the premise.
+- **Test theories in parallel:** list plausible causes and probe all of them in one pass with runtime evidence instead of guessing sequentially. Two failed fixes on one theory means questioning the premise. Weigh each piece of evidence against every theory: evidence that fits them all settles nothing, and the survivor is the theory with the least evidence against it, not the most for it.
 - **Fix at the root:** trace to the first place the code goes wrong and fix that, whether one line or a redesign of the contract or data shape. Guards, retries, clamps, and fallbacks belong only to legitimate states, never to hide impossible states (the next agent will copy the patch). The root determines the scope of the change: never shrink it because the ask said "quick", and never expand it past the root.
 - **Patches are explicit exceptions:** ship a patch only when Nate asks for one ("patch it for now") or the root is outside your reach (third-party/platform). Document the workaround at the site and name the real fix in the report.
 - **Clean up after the root fix:** fix the same mistake at sibling sites in the same change, then delete old patches, comments, and docs that the root fix makes obsolete.

@@ -33,7 +33,7 @@ A brief is complete before it is short:
 
 Never invent deadlines, checkpoints, time targets, change-size caps ("smallest fix"), partial drafts, or "X first, the rest later" in a brief.
 
-Judge each unit by its commits and artifacts, never its self-report; inspect every diff yourself. A unit or loop that stops producing new evidence across its last few attempts is stalled: stop it, record why, test its premise, or re-brief it. A confirmed wrong premise updates every brief sharing it; a changed decision from Nate re-briefs every affected agent at once.
+Judge each unit by its commits and artifacts, never its self-report; inspect every diff yourself. A unit or loop that stops producing new evidence across its last few attempts is stalled: stop it, record why, test its premise, or re-brief it. Before any retry, name what kind of problem the stall is: formal (the code or logic is wrong: read it, test it, check it), empirical (a fact about the world is unknown: run the smallest experiment that settles it), or normative (a value or taste call: it goes to Nate). A confirmed wrong premise updates every brief sharing it; a changed decision from Nate re-briefs every affected agent at once.
 
 Reuse an agent while it is mid-task or idle under an hour; after an hour its cache is cold, so hand off to a fresh agent from the ledger unless only the old context holds what is needed. Unrelated work always gets a fresh agent. Races (2–4 attempts on one problem) and extra critics run only when Nate asks by name.
 
