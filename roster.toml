@@ -100,3 +100,9 @@ label = "Gemini 4 Argon"
 family = "google"
 thinking = "high"
 
+[agents.neon]
+model = "openrouter/google/gemini-4-neon"
+label = "Gemini 4 Neon (OpenRouter)"
+family = "google"
+thinking = "high"
+note = "only when Nate names it; paid OpenRouter API, never Antigravity"
