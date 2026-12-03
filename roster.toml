@@ -75,6 +75,13 @@ family = "anthropic"
 thinking = "medium"
 note = "Opus 5.5 beats it today"
 
+[agents.fable-high]
+model = "anthropic/claude-fable-5-2"
+label = "Claude Fable 5.2 (high)"
+family = "anthropic"
+thinking = "high"
+note = "only when Nate names it"
+
 [agents.muse]
 model = "openrouter/meta/muse-spark-1.3-contributor"
 label = "Muse Spark 1.3 Contributor"
