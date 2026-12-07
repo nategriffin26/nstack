@@ -296,7 +296,7 @@ def catalog(store, proposals=(), drops=(), compress=True):
 def model_call(model, system, user):
     cmd = [str(OMP), "-p", "--no-session", "--no-title", "--no-tools", "--no-skills", "--no-context-files",
            "--no-rules", "--no-extensions", "--no-lsp", "--thinking", "off", "--model", model, "--system-prompt", system, user]
-    r = subprocess.run(cmd, capture_output=True, text=True, cwd=tempfile.gettempdir(), timeout=180)
+    r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, cwd=tempfile.gettempdir(), timeout=180)
     if r.returncode != 0:
         raise RuntimeError(f"omp -p failed ({r.returncode}): {r.stderr.strip()[-400:]}")
     return r.stdout
