@@ -148,6 +148,7 @@ omp's own agent settings decide which roster agents are on and which model each 
 - [Panta's reviewer prompt](https://x.com/thepanta82/status/2117542858907337121): the review's simplify questions, "be bold", uncommitted changes as the default, and abstract bug hunting kept out of the review.
 - [Lauren Tan on adversarial reviews](https://x.com/poteto/status/2117437607940681849): harm findings that need a path to the real setup, and the rehearsal beside the one-way-door critic.
 - [Lauren Tan on quick fixes](https://x.com/poteto/status/2121646643124809848): a fault fixed at the root even when that is the larger change, because the next agent copies a patch; "quick" in a request read as how the fault looked, not as a cap on the fix; and no cap on the size of a change in a brief (the floor, `skills/nstack` › Fixes and › Agents).
+- [theory-of-mind](https://github.com/vtrivedy/skills/tree/main/skills/theory-of-mind) from vtrivedy/skills: the finishing pass's next reader, who sees only what ships (`skills/nstack/references/execution.md`).
 - [Dave Kiss](https://x.com/davekiss/status/2118094079879794894) and [astral-sh/uv's AGENTS.md](https://github.com/astral-sh/uv/blob/main/AGENTS.md): comments and docs written for a reader who never saw the conversation, and the guard's note on wording about earlier code, as a note rather than a block.
 
 ## License

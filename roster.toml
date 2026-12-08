@@ -73,7 +73,7 @@ model = "anthropic/claude-fable-5-2"
 label = "Claude Fable 5.2"
 family = "anthropic"
 thinking = "medium"
-note = "Opus 5.5 beats it today"
+note = "Opus 5.5 beat Fable 5.1 on 2026-10-12; 5.2 not compared"
 
 [agents.fable-high]
 model = "anthropic/claude-fable-5-2"

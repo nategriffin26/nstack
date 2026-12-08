@@ -7,7 +7,7 @@ description: "Write prose anyone reads beyond a few lines without AI tropes, wor
 
 Write prose Nate or another person can scan on a phone: plain words, concrete facts, no internal agent shorthand, and no habits that read as generated.
 
-The standing rules in `omp-rules.md` set the floor (write only what someone will act on, precise professional English, domain terms over slang). This skill carries the craft, the pass, and the offline linter (`scripts/prose_lint.py`).
+The standing rules in `omp-rules.md` set the floor; this skill carries the craft, the pass, and the offline linter (`scripts/prose_lint.py`).
 
 ## Core principles
 
