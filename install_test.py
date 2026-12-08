@@ -110,11 +110,23 @@ class SwitchedOff(InstallCase):
 
     def test_off_reader_is_not_offered_to_authors(self):
         """Bug: an author is told to delegate reading to an agent omp will not spawn."""
-        p = self.install("task:\n  disabledAgents: [muse]\n")
+        p = self.install("task:\n  maxRecursionDepth: 2\n  disabledAgents: [muse]\n")
         self.assertEqual(p.returncode, 0, p.stdout)
         author = self.installed("agents", "opus.md")
         self.assertNotIn("muse", author)
         self.assertIn("none enabled", author)
+
+    def test_subagents_without_task_are_not_told_to_delegate(self):
+        """Bug: at omp's default task depth subagents have no `task` tool, yet each author is told to delegate."""
+        p = self.install("task:\n  maxRecursionDepth: 1\n")
+        self.assertEqual(p.returncode, 0, p.stdout)
+        author = self.installed("agents", "opus.md")
+        self.assertIn("spawns: []", author)
+        self.assertNotIn("delegate only", author)
+        self.assertIn("do your own bulk reading and research", author)
+        routing = self.installed("AGENTS.md")
+        self.assertNotIn("nested delegation", routing)
+        self.assertIn("only the top-level session delegates", routing)
 
     def test_off_agent_in_no_role_is_not_offered(self):
         """Bug: an agent in no role that omp will not spawn is still offered by name."""

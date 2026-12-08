@@ -124,15 +124,18 @@ def agent_file(r, name):
             f"model: {a['model']}", f"thinkingLevel: {a['thinking']}"]
     role = template_role(r, name)
     if role == "author":
-        # An author must not be told to delegate to an agent omp will not spawn.
+        # An author must not be told to delegate to an agent omp will not spawn, or at all when omp's task depth
+        # stops at subagents.
         eff = effective(r)
-        readers = [n for n in names_in(r, ("reader",)) if eff.spawnable(n)]
-        lanes = [n for n in names_in(r, ("research", "verify")) if eff.spawnable(n)]
+        readers = [n for n in names_in(r, ("reader",)) if eff.spawnable(n)] if eff.nests else []
+        lanes = [n for n in names_in(r, ("research", "verify")) if eff.spawnable(n)] if eff.nests else []
         spawns = [f"  - {n}" for n in readers + lanes]
         head += ["autoloadSkills: [nstack]"] + (["spawns:"] + spawns if spawns else ["spawns: []"])
-        body = (REPO / "agents" / "author.md").read_text()
-        body = (body.replace("{readers}", ", ".join(readers) or "none enabled")
-                .replace("{research}", ", ".join(lanes) or "none enabled"))
+        delegation = (f"Unless your brief grants more, delegate only bulk reading ({', '.join(readers) or 'none enabled'}) "
+                      f"and research lanes ({', '.join(lanes) or 'none enabled'})." if eff.nests else
+                      "omp gives subagents no `task` tool (`task.maxRecursionDepth`), so do your own bulk reading and "
+                      "research, with `web` for outside facts.")
+        body = (REPO / "agents" / "author.md").read_text().replace("{delegation}", delegation)
     elif role == "reader":
         head += ["spawns: []"]
         body = (REPO / "agents" / "reader.md").read_text()
@@ -150,8 +153,8 @@ def routing(r):
              "Generated from Nate's model roster (`~/Projects/nstack/roster.toml`), set in Dross Settings › Models. "
              "Change models and allowed models there; never hand-edit generated files.", "",
              "Spawn subagents only through these agents with the `task` tool, and set `agent` on every task item. "
-             "Never use disabled, bundled or built-in agents, and never another model or provider unless Nate names it; "
-             "this applies to nested delegation too.", "",
+             "Never use disabled, bundled or built-in agents, and never another model or provider unless Nate names it"
+             + ("; this applies to nested delegation too." if eff.nests else "."), "",
              "## Roles", ""]
     for role in ROLES:
         entry = roles[role]
@@ -189,10 +192,13 @@ def routing(r):
             levels.setdefault(a["thinking"], []).append(f"`{name}`")
     defaults = "; ".join(f"{level} for {', '.join(names)}" for level, names in levels.items())
     effort = f"Effort comes from the roster ({defaults}) and Nate's words." if defaults else "Effort comes from Nate's words."
+    delegation = ("delegate only to the readers and research lanes unless their brief grants more" if eff.nests else
+                  "cannot spawn agents of their own (omp's `task.maxRecursionDepth`), so only the top-level session "
+                  "delegates")
     lines += ["",
-              "Authors (every agent except the readers, research and verify agents) load `skill://nstack` and delegate "
-              "only to the readers and research lanes unless their brief grants more; research and verification lanes "
-              f"run only through `skill://nstack-research`. Reviews prefer another family: {pairs}. {effort}"]
+              f"Authors (every agent except the readers, research and verify agents) load `skill://nstack` and {delegation}; "
+              "research and verification lanes run only through `skill://nstack-research`. "
+              f"Reviews prefer another family: {pairs}. {effort}"]
     return "\n".join(lines)
 
 
@@ -406,14 +412,16 @@ class Effective(NamedTuple):
     thinking: dict  # agent -> the thinking level omp runs it at
     off: set
     unavailable: set
+    nests: bool  # subagents get the `task` tool: omp's task.maxRecursionDepth is negative (no cap) or at least 2
 
     def spawnable(self, name):
         return name not in self.off and name not in self.unavailable
 
 
 def effective(r):
-    """The roster as omp will run it, from three inputs: roster.toml; omp's task.disabledAgents, where a roster agent
-    named is off; and omp's model catalog, where an agent whose effective model is missing is unavailable. omp's model
+    """The roster as omp will run it, from four inputs: roster.toml; omp's task.disabledAgents, where a roster agent
+    named is off; omp's task.maxRecursionDepth, which decides whether subagents can spawn at all; and omp's model
+    catalog, where an agent whose effective model is missing is unavailable. omp's model
     priority is "task.agentModelOverrides → agent frontmatter → configured task role/session fallback", so an agent's
     override, thinking suffix removed, is its effective model, and pins the agent when it differs from the roster's.
     omp's settings are Nate's choices, so they shape the routing rather than fail the install."""
@@ -422,6 +430,7 @@ def effective(r):
     except Exception:
         task = {}  # config_problems reports an unreadable config
     disabled, overrides = set(task.get("disabledAgents") or []), task.get("agentModelOverrides") or {}
+    depth = task.get("maxRecursionDepth", 1)  # omp's default
     model, thinking = {}, {}
     for name, a in r["agents"].items():
         override = overrides.get(name) or ""
@@ -430,7 +439,7 @@ def effective(r):
         thinking[name] = suffix.group(1) if suffix else a["thinking"]
     models = catalog()
     unavailable = set() if models is None else {n for n in r["agents"] if model[n] not in models}
-    return Effective(model, thinking, {n for n in r["agents"] if n in disabled}, unavailable)
+    return Effective(model, thinking, {n for n in r["agents"] if n in disabled}, unavailable, depth < 0 or depth >= 2)
 
 
 def model_problems(r):
