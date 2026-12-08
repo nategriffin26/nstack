@@ -16,7 +16,7 @@ A check proves only what it can observe: code can pass its unit tests and still 
 
 Match the check to the change: run the installed CLI for command changes; walk the running flow for UI changes; replay saved real inputs for parsers, importers, or migrations; compare before and after on identical inputs for speed work; read back persisted state for storage changes; open the rendered output for documents or figures.
 
-Inspect every touched screen or output in every state beside Nate's pick and fix visible defects before he sees it; final taste stays with him. A lab is checked with the lab kit's `shot.py` (`~/Projects/context-projects/labs/_shared/`), which captures it headless at iPhone Duo outer, Duo inner and Mac widths, light and dark, and fails on any console error or failed request; then make one pick and one comment and read them back from `GET /<name>/state`.
+Inspect every touched screen or output in every state beside Nate's pick and fix visible defects before he sees it; final taste stays with him. A lab is checked with the lab kit's `shot.py` (`~/Projects/context-projects/labs/_shared/`), which captures it headless at iPhone Duo outer, Duo inner and Mac widths, light and dark, and fails on any console error or failed request, and its `pick_check.py`, which taps every pick in WebKit and Chromium and fails if the page moved under the tap; then make one pick and one comment and read them back from `GET /<name>/state`.
 
 ## Integrity
 
