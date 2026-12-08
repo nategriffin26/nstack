@@ -143,7 +143,7 @@ def omp_compress(name, description, smol):
     """What omp's smol model makes of a description it has not compressed yet, with omp's acceptance rule (one line,
     <=160 chars, <=12 words); None when omp would keep the preview."""
     prompt = OMP_COMPRESS_TEMPLATE.replace("{{name}}", name).replace("{{description}}", description)
-    out = model_call(smol, " ", prompt).strip()
+    out = model_call(smol, " ", prompt, thinking="off").strip()
     if not out or "\n" in out or len(out) > 160 or len(out.split()) > 12:
         return None
     return out
@@ -293,9 +293,9 @@ def catalog(store, proposals=(), drops=(), compress=True):
 
 # ---- routing --------------------------------------------------------------------------------------------------------
 
-def model_call(model, system, user):
+def model_call(model, system, user, thinking):
     cmd = [str(OMP), "-p", "--no-session", "--no-title", "--no-tools", "--no-skills", "--no-context-files",
-           "--no-rules", "--no-extensions", "--no-lsp", "--thinking", "off", "--model", model, "--system-prompt", system, user]
+           "--no-rules", "--no-extensions", "--no-lsp", "--thinking", thinking, "--model", model, "--system-prompt", system, user]
     r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, cwd=tempfile.gettempdir(), timeout=180)
     if r.returncode != 0:
         raise RuntimeError(f"omp -p failed ({r.returncode}): {r.stderr.strip()[-400:]}")
@@ -303,7 +303,8 @@ def model_call(model, system, user):
 
 
 def route(model, catalog_text, request):
-    out = model_call(model, f"{catalog_text}\n\n{ROUTER_TASK}", request)
+    # Opus 5.5 cannot turn thinking off: omp 19.4.9 sends effort low for both "off" and "low", so ask for what is sent.
+    out = model_call(model, f"{catalog_text}\n\n{ROUTER_TASK}", request, thinking="low")
     m = re.search(r"\{.*\}", out, re.S)
     if not m:
         raise RuntimeError(f"router reply is not JSON: {out.strip()[:200]}")

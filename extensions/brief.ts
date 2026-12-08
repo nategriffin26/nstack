@@ -53,9 +53,12 @@ export default function brief(pi: ExtensionAPI) {
 			const prompt = `${readFileSync(INSTRUCTIONS, "utf8").trim()}\n\nNate's request, verbatim:\n\n${fenced(request)}`;
 			await ctx.waitForIdle();
 			ctx.ui.setStatus(STATUS, "Briefing");
+			// With no session level, omp's own default applies; "off" is not a level Opus 5.5 accepts.
+			const level = pi.getThinkingLevel();
+			const thinking = level ? ["--thinking", level] : [];
 			const child = Bun.spawn(
 				[process.execPath, "-p", "--no-session", "--mode", "json", "--wait-async", "--model",
-					`${model.provider}/${model.id}`, "--thinking", pi.getThinkingLevel() ?? "off", prompt],
+					`${model.provider}/${model.id}`, ...thinking, prompt],
 				{ cwd: ctx.cwd, stdout: "pipe", stderr: "pipe" },
 			);
 			let text = "";
