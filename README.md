@@ -40,6 +40,7 @@ Each question comes with a recommended default, and work that does not depend on
 | `skills/nstack-research-worker` | autoloaded into the `researcher` and `verifier` agents | Field guide for research and verification lanes: searching, reading, dossier/map formats, and confidence rules |
 | `skills/nstack-climb` | when work should match or beat chosen exemplars | Rounds judged blind by fresh models from other companies against your exemplars; `scripts/judge.py` runs judges via `omp -p` |
 | `skills/nstack-grill` | explicit only (`/nstack grill`, hidden from auto-router) | Short rounds of numbered questions to align before building |
+| `skills/nstack-zoom-out` | explicit only (`/nstack zoom-out`, hidden from auto-router) | Re-aims a project agents built in a burst: the owner's intent from every raw prompt he wrote about it, what to question, a measured simplification on a branch, and one numbered page he answers in a line |
 | `skills/nstack-formal` | when asked to formally verify or model-check (`/nstack formal`) | Formal verification of the highest-risk promise in a repo, left as a one-command check |
 | `skills/nstack-skills` | before writing, updating, merging, or retiring a skill | When a skill earns its keep, routing-ready descriptions, body bar, and `skill-eval` check |
 | `skills/schematic-figure`, `skills/patent-drawing` | drawing a schematic, concept figure, block diagram or patent sheet | [LGW Lab's](https://github.com/lgwrightlab/schematic-figure) vendored skills (MIT, see `skills/schematic-figure/UPSTREAM.md`) |
@@ -66,6 +67,7 @@ Each question comes with a recommended default, and work that does not depend on
 | `/nstack formal [area]` | Formally verifies the riskiest promise in the repo or named area; `formal maintain` resyncs an existing check |
 | `/nstack correct <mistake>` | Fixes a recurring mistake in structure (type, lint check, or test), proven against a real past instance |
 | `/nstack simplify [area]` | Makes an area smaller without changing what it does, one commit per change, with the files touched per commit recorded for the next pass |
+| `/nstack zoom-out [project]` | Reads every prompt you wrote about the project, newest first, and returns one page: your intent in your words, what to question, gaps, options, a measured simplification and its proof, and one batch of questions |
 | `/brief <request>` | A briefing agent investigates first and writes the prompt: your words quoted, the facts and decisions that bear on them, the questions only you can answer, and what done looks like |
 
 ## Asking well
@@ -138,6 +140,7 @@ omp's own agent settings decide which roster agents are on and which model each 
 - [system-design-skills](https://github.com/proyecto26/system-design-skills) by J.D. Nicholls (MIT): naming the signal that would call for the next step up beside the plain architecture, never "if needed".
 - [How I Design with AI, part 2](https://x.com/reactiverobot/status/2115075879923765615) by Matt Dailey: crux screens that get the taste work, and the craft pass's sheet of every state listed from the code (his [ui-sweep](https://github.com/ref-tools/marketplace/tree/main/plugins/ref-skills/skills/ui-sweep) skill, MIT).
 - [ub-mode](https://github.com/unclebob/ub-mode) by Robert C. Martin: setting a bolt-on beside the design that would have been built had the requirement been there from the start. No license, so the idea is paraphrased; no text was copied.
+- [The master prompt](https://x.com/gabriel1/status/2130749150522114306) by gabriel: `nstack-zoom-out`, his prompt for fixing a project built in a burst, fitted to reading the owner's raw prompts from session logs and chat.
 - [Babysitting AI Agents](https://arxiv.org/abs/2610.34748) by Mittal, Kim, Counts, Neville, Das and Laban (Microsoft Research, Georgia Tech): stopping a unit that has stopped producing new evidence, and the report's list of actions the diff will not show.
 - [Alpha generation p1](https://docs.google.com/document/d/14qXSLPBZENOTmYJMJPQ7xFRtMzm00qCF9foTKqque70/edit) by snbafana: the Trail in `nstack-research`.
 - [schematic-figure](https://github.com/lgwrightlab/schematic-figure) by LGW Lab (MIT): `skills/schematic-figure` and `skills/patent-drawing`, vendored at commit 09d8b6e, unchanged except one setup note.
