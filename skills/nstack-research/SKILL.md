@@ -38,7 +38,7 @@ web linkedin read <post-url>   web appstore search|read
 web prior "<question>"   web save <run-dir>   web check <run-dir|file>   web digest <run-dir>   web log --lane L
 ```
 
-Search is Exa with highlights, about a second; when Exa fails it tries the next provider in its order by itself (TinyFish, then Brave, Serper and Parallel where their keys are set) and names the one that answered. In a Dig, Wave or Trail pass `--lane <run-slug>/<Lane>` on every call so the log ties each read to the run; a Look up needs no lane. Pages nothing else reaches: `browser`.
+Search is Exa with highlights, about a second; when Exa fails it tries the next provider in its order by itself (Keenable, which needs no key, then TinyFish, then Brave, Serper and Parallel where their keys are set) and names the one that answered. In a Dig, Wave or Trail pass `--lane <run-slug>/<Lane>` on every call so the log ties each read to the run; a Look up needs no lane. Pages nothing else reaches: `browser`.
 
 What people say on X, Reddit, Hacker News, YouTube, LinkedIn and in App Store reviews, which search engines cover poorly, comes through the `web x|reddit|hn|youtube|linkedin|appstore` commands. They run [rsrc](https://github.com/SamuelZ12/research-sources) and log each post, comment, transcript or review as a read, so `web check` accepts it; the worker field guide says which command answers which question. Reddit search and live Reddit reads run in the Ego Lite browser signed in to Nate's Reddit account, which must be running. X never uses Nate's session: `web x search` falls back from rsrc's public route to the X API through xurl, billed to his X credits at $0.005 per post returned; its results are leads, read with `web read` before they are cited.
 

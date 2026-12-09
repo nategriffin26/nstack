@@ -16,7 +16,7 @@
   web prior "<question>" [--limit N]
   web log [--since DATE]    web keys [--test]    web gc [--days N]    web mcp
 
-Search asks Exa; when Exa fails it falls back to TinyFish, Brave, Serper, then Parallel,
+Search asks Exa; when Exa fails it falls back to Keenable (keyless), TinyFish, Brave, Serper, then Parallel,
 and says which answered. Read serves a stored copy under a day old, else PDFs through PyMuPDF4LLM
 (tools/pdf_text.py) and other pages through firecrawl-local on this Mac, then TinyFish, Exa,
 then the Wayback Machine; X post URLs are read through rsrc
@@ -61,6 +61,7 @@ STORE_PATH = os.path.join(WEB_HOME, "pages")
 KEYS_FILE = os.path.expanduser("~/.omp/agent/keys.env")
 # Provider endpoints; the overrides let tests point them at a local server.
 EXA_URL = os.environ.get("WEB_EXA_URL") or "https://api.exa.ai"
+KEENABLE_URL = os.environ.get("WEB_KEENABLE_URL") or "https://api.keenable.ai"
 SEARCH_URL = os.environ.get("WEB_TINYFISH_SEARCH_URL") or "https://api.search.tinyfish.ai"
 FETCH_URL = os.environ.get("WEB_TINYFISH_FETCH_URL") or "https://api.fetch.tinyfish.ai"
 DECISIONS_URL = os.environ.get("WEB_DECISIONS_URL") or "https://openrouter.ai/api/alpha/decisions"
@@ -592,7 +593,7 @@ TYPES = {"paper": "research paper", "news": "news", "github": "github", "pdf": "
          "company": "company", "people": "people", "financial": "financial report"}
 INDEX_TYPES = ("company", "people")   # Exa's dedicated indices: no date or exclude filters
 RECENCY_DAYS = {"day": 1, "week": 7, "month": 31, "year": 366}
-PROVIDERS = ("exa", "tinyfish", "brave", "serper", "parallel")
+PROVIDERS = ("exa", "keenable", "tinyfish", "brave", "serper", "parallel")
 PROVIDER_KEYS = {"exa": "EXA_API_KEY", "tinyfish": "TINYFISH_API_KEYS",
                  "brave": "BRAVE_API_KEY", "serper": "SERPER_API_KEY", "parallel": "PARALLEL_API_KEY"}
 
@@ -655,6 +656,43 @@ def exa_search(a: argparse.Namespace, lo, hi, key: str) -> list[dict]:
             row["date"] = r["publishedDate"][:10]
         if r.get("author"):
             row["author"] = r["author"]
+        out.append(row)
+    return out
+
+
+def keenable_search(a: argparse.Namespace, lo, hi) -> list[dict]:
+    """Keenable's keyless endpoint, mode pro (near-even with Exa on 60 of Nate's queries,
+    2026-12-02). No account: the X-Keenable-Title header names the caller, and each IP gets
+    1,000 searches an hour; a 429 names the wait and the search moves on."""
+    site = _domains(a.site) or (["github.com"] if a.type == "github" else [])
+    if len(site) > 1:
+        raise Fatal("keenable: one --site only")
+    if a.type not in (None, "github"):
+        raise Fatal(f"keenable: no --type {a.type} filter")
+    body: dict = {"query": a.query, "mode": "pro", "max_results": min(a.limit, 50),
+                  "snippet_max_length": SNIPPET_CHARS, "disable_cards": True}
+    if site:
+        body["site"] = site[0]
+    if a.exclude:
+        body["exclude_domains"] = _domains(a.exclude)
+    if lo:
+        body["published_after"] = lo.strftime("%Y-%m-%d")
+    if hi:
+        body["published_before"] = hi.strftime("%Y-%m-%d")
+    try:
+        data = _json_call(KEENABLE_URL + "/v1/search/public", {"X-Keenable-Title": "nstack-web"}, body)
+    except HTTPFailure as exc:
+        if exc.code == 429 and exc.retry_after:   # the wait first, so clipping keeps it
+            raise HTTPFailure(429, f"keyless hourly cap, retry after {exc.retry_after} s: "
+                                   + str(exc).removeprefix("HTTP 429: "), exc.retry_after) from exc
+        raise
+    out = []
+    for r in data.get("results") or []:
+        url = r.get("url") or ""
+        row = {"title": r.get("title") or "", "url": url, "site_name": _host(url),
+               "snippet": _clip(r.get("snippet") or r.get("description") or "")}
+        if r.get("published_at"):
+            row["date"] = r["published_at"][:10]
         out.append(row)
     return out
 
@@ -781,6 +819,8 @@ def parallel_search(a: argparse.Namespace, lo, hi, key: str) -> list[dict]:
 def provider_search(name: str, a: argparse.Namespace, lo, hi, fallback: bool) -> list[dict]:
     if name == "tinyfish":
         return tinyfish_search(a, lo, hi, fallback)
+    if name == "keenable":
+        return keenable_search(a, lo, hi)
     key = env_key(PROVIDER_KEYS[name])
     if not key:
         raise Fatal(f"{name}: {PROVIDER_KEYS[name]} is not set")
@@ -2809,6 +2849,7 @@ def run_keys(a: argparse.Namespace) -> int:
     for name in ("exa", "brave", "serper", "parallel"):
         var = PROVIDER_KEYS[name]
         print(f"{name}: {'set' if env_key(var) else 'NOT SET (' + var + ')'}")
+    print("keenable: keyless (1,000 searches an hour per IP)")
     print(f"search order: {' -> '.join(PROVIDERS)}")
     print(f"openrouter (check's support score): {'set' if env_key('OPENROUTER_API_KEY') else 'NOT SET (OPENROUTER_API_KEY)'}")
     if keys:

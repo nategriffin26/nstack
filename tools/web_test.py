@@ -47,6 +47,15 @@ EXA_CONTENTS = {
                   "source": "cached"}]}
 
 
+# Keenable's keyless /v1/search/public, recorded 2026-12-09 (snippets shortened, first date added).
+KEENABLE_SEARCH = {"query": "exa search api pricing", "mode": "pro", "results": [
+    {"title": "Exa API Pricing | Pay-as-You-Go Plans for AI Search", "url": "https://exa.ai/pricing",
+     "description": "", "snippet": "### Pay as you go\nUse the Search API with no commitment",
+     "published_at": "2026-11-20T00:00:00Z"},
+    {"title": "Pricing", "url": "https://exa.ai/docs/admin/pricing", "description": "",
+     "snippet": "| `/search` (`lite`) | $4 / 1k requests |", "published_at": None}]}
+
+
 class Fake(http.server.ThreadingHTTPServer):
     """Answers each path prefix and records requests. A route is a fixed (status, body), or a
     function of the request handler returning (status, body) or (status, body, headers)."""
@@ -56,6 +65,8 @@ class Fake(http.server.ThreadingHTTPServer):
         self.routes = routes
         self.requests: list[str] = []
         self.keys: list[str | None] = []   # the X-API-Key of each request, parallel to `requests`
+        self.headers: list[dict] = []        # every request's headers, parallel to `requests`
+        self.bodies: list[bytes] = []        # every request's body, parallel to `requests`
 
     @property
     def url(self) -> str:
@@ -65,10 +76,10 @@ class Fake(http.server.ThreadingHTTPServer):
 class Handler(http.server.BaseHTTPRequestHandler):
     def _answer(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
+        self.server.bodies.append(self.rfile.read(length) if length else b"")
         self.server.requests.append(self.path)
         self.server.keys.append(self.headers.get("X-API-Key"))
+        self.server.headers.append(dict(self.headers))
         route = next((v for k, v in self.server.routes.items() if self.path.startswith(k)),
                      (404, {"error": "no route"}))
         status, body, *extra = route(self) if callable(route) else route
@@ -113,6 +124,7 @@ class WebCase(unittest.TestCase):
                **(env_extra or {})}
         if self.fake:
             env.update(WEB_EXA_URL=f"{self.fake.url}/exa",
+                       WEB_KEENABLE_URL=f"{self.fake.url}/keenable",
                        WEB_TINYFISH_SEARCH_URL=f"{self.fake.url}/tf-search",
                        WEB_TINYFISH_FETCH_URL=f"{self.fake.url}/tf-fetch")
         return env
@@ -145,35 +157,68 @@ class WebCase(unittest.TestCase):
 
 
 class SearchFallback(WebCase):
-    def test_exa_failure_falls_back_to_tinyfish(self):
-        """Bug: an Exa failure (bad key) ends the search instead of falling back."""
-        self.serve({"/exa/search": (401, EXA_401), "/tf-search": (200, TINYFISH_SEARCH)})
-        p = self.web("search", "exa search api pricing", "--json", "--lane", "t")
+    def test_exa_failure_falls_back_to_keenable_without_a_key(self):
+        """Bug: an Exa failure (bad key) ends the search instead of falling back to Keenable's
+        keyless endpoint, or the call omits the app title it requires (400) or sends a key."""
+        self.serve({"/exa/search": (401, EXA_401), "/keenable/v1/search/public": (200, KEENABLE_SEARCH)})
+        p = self.web("search", "exa search api pricing", "--site", "exa.ai", "--after", "2026-11-01",
+                     "--json", "--lane", "t")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        out = json.loads(p.stdout)
+        self.assertEqual(out["provider"], "keenable")
+        self.assertTrue(out["failed"][0].startswith("exa failed: HTTP 401"), out["failed"])
+        self.assertEqual([(r["url"], r.get("date")) for r in out["results"]],
+                         [("https://exa.ai/pricing", "2026-11-20"), ("https://exa.ai/docs/admin/pricing", None)])
+        i = self.fake.requests.index("/keenable/v1/search/public")
+        self.assertIsNone(self.fake.keys[i])
+        self.assertTrue(self.fake.headers[i].get("X-Keenable-Title"))
+        body = json.loads(self.fake.bodies[i])
+        self.assertEqual((body["query"], body["site"], body["published_after"]),
+                         ("exa search api pricing", "exa.ai", "2026-11-01"))
+        row = self.db().execute("SELECT lane, provider, n FROM queries").fetchone()
+        self.assertEqual(row, ("t", "keenable", 2))
+
+    def test_rate_limited_keenable_falls_through_to_tinyfish(self):
+        """Bug: Keenable's keyless hourly cap (429) ends the search instead of moving on, or the
+        failure hides when the cap resets."""
+        self.serve({"/exa/search": (401, EXA_401),
+                    "/keenable/v1/search/public": (429, {"error": "Rate limit exceeded"},
+                                                   {"Retry-After": "1800", "X-RateLimit-Remaining": "0"}),
+                    "/tf-search": (200, TINYFISH_SEARCH)})
+        p = self.web("search", "exa search api pricing", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         out = json.loads(p.stdout)
         self.assertEqual(out["provider"], "tinyfish")
-        self.assertTrue(out["failed"][0].startswith("exa failed: HTTP 401"), out["failed"])
-        self.assertEqual([r["url"] for r in out["results"]],
-                         ["https://exa.ai/pricing", "https://exa.ai/docs/admin/pricing"])
-        row = self.db().execute("SELECT lane, provider, n FROM queries").fetchone()
-        self.assertEqual(row, ("t", "tinyfish", 2))
+        self.assertIn("keenable failed: HTTP 429", out["failed"][1])
+        self.assertIn("retry after 1800 s", out["failed"][1])
+
+    def test_filter_keenable_cannot_honour_skips_it(self):
+        """Bug: two --site domains sent to Keenable, which takes one site, silently search the
+        wrong set of sites."""
+        self.serve({"/exa/search": (401, EXA_401), "/keenable/v1/search/public": (200, KEENABLE_SEARCH),
+                    "/tf-search": (200, TINYFISH_SEARCH)})
+        p = self.web("search", "exa search api pricing", "--site", "exa.ai,docs.exa.ai", "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout)["provider"], "tinyfish")
+        self.assertNotIn("/keenable/v1/search/public", self.fake.requests)
 
     def test_text_output_names_the_fallback(self):
         """Bug: a fallback answer reads as if Exa had answered."""
-        self.serve({"/exa/search": (401, EXA_401), "/tf-search": (200, TINYFISH_SEARCH)})
+        self.serve({"/exa/search": (401, EXA_401), "/keenable/v1/search/public": (200, KEENABLE_SEARCH)})
         p = self.web("search", "exa search api pricing")
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("via tinyfish (exa failed: HTTP 401", p.stdout.splitlines()[0])
+        self.assertIn("via keenable (exa failed: HTTP 401", p.stdout.splitlines()[0])
 
     def test_every_provider_down_is_retryable_not_empty(self):
         """Bug: all providers failing prints 'No results' and exits 0."""
         self.serve({"/exa/search": (503, {"error": "unavailable"}),
+                    "/keenable/v1/search/public": (503, {"error": "unavailable"}),
                     "/tf-search": (503, {"error": "unavailable"})})
         p = self.web("search", "anything")
         self.assertEqual(p.returncode, 75, p.stdout + p.stderr)
         self.assertNotIn("results for", p.stdout)
-        self.assertIn("exa failed", p.stderr)
-        self.assertIn("tinyfish failed", p.stderr)
+        for name in ("exa", "keenable", "tinyfish"):
+            self.assertIn(f"{name} failed", p.stderr)
 
 
 class ReadFallback(WebCase):
