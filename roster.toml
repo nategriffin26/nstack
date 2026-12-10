@@ -39,20 +39,27 @@ agents = ["verifier"]
 model = "anthropic/claude-opus-5-5"
 label = "Claude Opus 5.5"
 family = "anthropic"
+thinking = "high"
+
+[agents.opus-medium]
+model = "anthropic/claude-opus-5-5"
+label = "Claude Opus 5.5 (medium)"
+family = "anthropic"
 thinking = "medium"
+note = "bounded, well-specified work that genuinely needs only medium"
 
 [agents.opus-xhigh]
 model = "anthropic/claude-opus-5-5"
 label = "Claude Opus 5.5 (xhigh)"
 family = "anthropic"
 thinking = "xhigh"
-note = "only when Nate asks for xhigh"
+note = "hard, open-ended or high-stakes work that genuinely needs xhigh, or when Nate asks"
 
 [agents.astra]
 model = "openai-codex/gpt-6-astra"
 label = "GPT-6 Astra"
 family = "openai"
-thinking = "medium"
+thinking = "high"
 
 [agents.sonnet]
 model = "anthropic/claude-sonnet-5-5"
@@ -72,7 +79,7 @@ note = "slower, and weaker on judgment than opus or astra"
 model = "anthropic/claude-fable-5-2"
 label = "Claude Fable 5.2"
 family = "anthropic"
-thinking = "medium"
+thinking = "high"
 note = "Opus 5.5 beat Fable 5.1 on 2026-10-12; 5.2 not compared"
 
 [agents.fable-high]
