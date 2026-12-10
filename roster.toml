@@ -120,3 +120,17 @@ label = "Gemini 4 Neon (OpenRouter)"
 family = "google"
 thinking = "high"
 note = "only when Nate names it; paid OpenRouter API, never Antigravity"
+
+[agents.fable-xhigh]
+model = "anthropic/claude-fable-5-2"
+label = "Claude Fable 5.2 (xhigh)"
+family = "anthropic"
+thinking = "xhigh"
+note = "only when Nate names it"
+
+[agents.neon-xhigh]
+model = "openrouter/google/gemini-4-neon"
+label = "Gemini 4 Neon (xhigh, OpenRouter)"
+family = "google"
+thinking = "xhigh"
+note = "only when Nate names it; paid OpenRouter API, never Antigravity"
