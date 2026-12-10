@@ -16,7 +16,7 @@ Where his words are (step 1):
 - Older words, bookmarks and notes: nbrain's `search`.
 - Not his words, even when labelled as his: worker briefs and `[agent-bridge]` messages (Dross wrote them), Dross's memory and project pages (its summaries of him), and a lab's preselected picks he never changed. Use these only to find what he said.
 
-What he gets back (steps 8 and 9): he reads results as a short text from Dross with a link, and answers by texting numbers back. So the first message is one page behind that link, or the text alone when it fits.
+What he gets back (steps 8 and 9): he reads results as a short text from Dross with a link to a lab where he can see what's wrong and explore and steer it: a few big things, not a long numbered list. His words, Dec 10: "Numbering like 50 things and just throwing them all at me is not great. I want a much better digestible and clear lab to see what's wrong and actually explore and direct."
 
 ## Not for
 - One diff, PR or plan: `nstack-review`.
