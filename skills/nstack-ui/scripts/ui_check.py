@@ -106,6 +106,8 @@ def swift_file(path, out):
         c = chain(lines, i) if re.search(r"\.textCase\(\.uppercase\)", line) else ""
         if c and re.search(r"\.(tracking|kerning)\(\s*[1-9]|\.(tracking|kerning)\(\s*0\.[1-9]", c):
             out.append((FAIL, "caps-tracked", where, line.strip()))
+        # heavy-pill bans dark capsules on chips and small buttons only (Nate, 2026-12-09). Source cannot tell a chip
+        # from a toast or a screen's main button, so those trip it and take a `ui-check: allow heavy-pill` comment.
         dark = r"(Color\.)?\.?\b(black|primary|ink|label)\b(?!\d)"
         behind = re.search(r"\.background", "\n".join(lines[max(0, i - 2):i + 1]))  # a shape behind content, not a bar
         if (behind and re.search(rf"Capsule\(\)\s*\.fill\([^)]*{dark}", line)) or \

@@ -29,7 +29,7 @@ Look, palette, type, layout, density, motion and components. References and exem
 `scripts/ui_check.py` exits 1 on any of these (sources and examples in `references/checker.md`):
 - an eyebrow: a small, tracked, capitalised or accent label above a title
 - an all-caps letter-spaced label
-- a heavy black or primary-filled pill
+- a heavy black or primary-filled pill on a chip or small button; a toast or a screen's main button is not one (Nate, 2026-12-09) and takes an allow comment
 - placeholder people or text (Sarah Chen, John Doe, Lorem ipsum, `{{token}}`)
 - a shadcn dependency
 - web only: zoom disabled, `transition: all`, a focus outline removed with no `:focus-visible`, content wider than the window, text spilling out of or hidden under its box, a script error on load

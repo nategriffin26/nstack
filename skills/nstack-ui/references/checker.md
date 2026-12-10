@@ -10,7 +10,7 @@ for something Nate rejected in his own words (date it here) or a page that is ob
 |---|---|---|---|
 | `eyebrow` | a small label above a title: tracked, uppercase or accent-coloured small text right before a title (SwiftUI); class names `eyebrow`, `kicker`, `overline`, `pretitle` (web source); a small tracked or uppercase line before an h1–h3, and Impeccable's `kicker-above-heading` and `hero-eyebrow-chip` (rendered page) | source, DOM | Nate: no eyebrow labels (design-taste, 2026-11-07); "doesn't allow bad stuff like eyebrow text" (2026-12-09) |
 | `caps-tracked` | uppercase text with letter-spacing: `.textCase(.uppercase)` with `.tracking`/`.kerning`; CSS or Tailwind uppercase with tracking; computed styles | source, DOM | Nate reads all-caps letter-spaced labels as vibe-coded (Dross chat, 2026-12-07) |
-| `heavy-pill` | a black, primary or ink-filled capsule behind content: `Capsule().fill(.black)` inside a background, `.background(Theme.ink, in: .capsule)` (theme names `black`, `primary`, `ink`, `label`), `.borderedProminent` tinted black in a capsule; `rounded-full bg-black`; a dark, bold, fully rounded control on a light page | source, DOM | heavy black pills read as vibe-coded (same) |
+| `heavy-pill` | a black, primary or ink-filled capsule on a chip or small button: `Capsule().fill(.black)` inside a background, `.background(Theme.ink, in: .capsule)` (theme names `black`, `primary`, `ink`, `label`), `.borderedProminent` tinted black in a capsule; `rounded-full bg-black`; a dark, bold, fully rounded control on a light page. The source rules cannot tell a chip from a toast, so a toast or a screen's main button trips them and takes an allow comment | source, DOM | heavy black pills read as vibe-coded (same); the ban covers chips and small buttons only, not a dark toast or a screen's main button (Nate, 2026-12-09) |
 | `placeholder-data` | Sarah Chen, Marcus Chen, John Doe, Jane Doe, Lorem ipsum, Acme Corp, `[Company Name]`, `{{token}}` in UI strings or on screen | source, shots, DOM | sample residue; the post's ban list. Test folders and `#Preview` blocks are skipped |
 | `shadcn` | a shadcn dependency or `components.json` | source | "Oh I don't like that let's revert" (2026-11-29) |
 | `zoom-disabled` | `user-scalable=no`, `maximum-scale=1` | web source | Vercel guidelines and Emil's mobile-native agree |
@@ -37,11 +37,11 @@ for something Nate rejected in his own words (date it here) or a page that is ob
 ## Exceptions
 
 - `--allow <rule>` drops a rule for a whole project when Nate chose the look it bans. Cite the pick where you call it. Known: nategriffin.dev's drawing-sheet title block and figure labels are uppercase and tracked by design (his SITE direction, 2026-11-03), so its checks run with `--allow caps-tracked`.
-- `ui-check: allow <rule> <why>` in a code comment on the line or the line above drops one source hit that is not the banned pattern, such as a mock of the Dynamic Island, which is a black capsule.
+- `ui-check: allow <rule> <why>` in a code comment on the line or the line above drops one source hit that is not the banned pattern: a mock of the Dynamic Island (a black capsule), a dark toast such as the baby log's Undo, or a screen's main button such as Mach's.
 
 ## Measured precision (2026-12-09)
 
-Source rules over the baby log, Viva, Term, Mach and the Dross phone app (React Native): 4 FAILs, all `heavy-pill`. The baby log's picked chips (a real heavy pill; the polish worker replaced it), its Undo toast and Mach's primary button (dark capsules by design; whether they are the pills Nate meant is his call), and Viva's Dynamic Island mock (wrong; needs an allow comment). A first `timer-digits` FLAG was wrong 3 of 3 times (the call sites add `.monospacedDigit()` elsewhere) and was removed.
+Source rules over the baby log, Viva, Term, Mach and the Dross phone app (React Native): 4 FAILs, all `heavy-pill`. The baby log's picked chips (a real heavy pill; the polish worker replaced it), its Undo toast and Mach's primary button (not the banned pattern, Nate ruled on 2026-12-09; the toast now carries an allow comment), and Viva's Dynamic Island mock (wrong; needs an allow comment). A first `timer-digits` FLAG was wrong 3 of 3 times (the call sites add `.monospacedDigit()` elsewhere) and was removed.
 
 ## Coverage
 
