@@ -56,10 +56,17 @@ thinking = "xhigh"
 note = "hard, open-ended or high-stakes work that genuinely needs xhigh, or when Nate asks"
 
 [agents.astra]
-model = "openai-codex/gpt-6-astra"
-label = "GPT-6 Astra"
+model = "openai-codex/gpt-6.3-astra"
+label = "GPT-6.3 Astra"
 family = "openai"
 thinking = "high"
+
+[agents.astra-xhigh]
+model = "openai-codex/gpt-6.3-astra"
+label = "GPT-6.3 Astra (xhigh)"
+family = "openai"
+thinking = "xhigh"
+note = "only when Nate names Astra and the job is hard or open-ended"
 
 [agents.sonnet]
 model = "anthropic/claude-sonnet-5-5"
