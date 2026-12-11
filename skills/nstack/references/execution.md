@@ -41,7 +41,7 @@ Reuse an agent while it is mid-task or idle under an hour; after an hour its cac
 
 Review only core, important changes: shared contracts, data and state models, the main path Nate uses, or anything sending or spending as him. Routine slices rely on their tests.
 
-- **Who reviews:** an agent of another model family when enabled in the roster; otherwise a fresh agent of the same family that did not write the change (note in the report that it was same-family).
+- **Who reviews:** the reviewer the subagent routing names for the author's agent, never the agent that wrote the change (note a same-family review in the report).
 - **Depth:** one quick verdict under `skill://nstack-review` for normal core work. For a one-way door, data migration, or cutover, run one deep critic carrying Nate's priorities verbatim, beside a live rehearsal (on a disposable copy of his data, or against a local server replaying recorded responses).
 - **Closure:** a review closes at its verdict; fixes are not re-reviewed and are trusted once tests pass. Findings are advice: triage each in one line (`take`, `backlog`, or `skip`, and why) by likelihood and impact on Nate's setup against its cost. A critic never messages a builder or puts work on one; the lead decides.
 

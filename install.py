@@ -178,11 +178,11 @@ def routing(r):
     unreviewed = [n for n in agents if template_role(r, n) == "author" and eff.spawnable(n) and n not in covered]
     fallback = next((j for j in names_in(r, JUDGMENT_ROLES) if eff.spawnable(j)), None)
     if not pairs:
-        pairs = (f"no other family is enabled, so run a fresh `{fallback}` critic that did not write the change "
+        pairs = (f"no agent of another family holds a role, so run a fresh `{fallback}` critic that did not write the change "
                  "and note in your report that it was same-family"
                  if fallback else "none is enabled, so say in your report that the change had no review")
     elif unreviewed:
-        pairs += (f"; for {either(f'`{n}`' for n in unreviewed)} work no other family is enabled, "
+        pairs += (f"; for {either(f'`{n}`' for n in unreviewed)} work no agent of another family holds a role, "
                   f"so run a fresh `{fallback}` critic and note in your report that it was same-family"
                   if fallback else f"; for {either(f'`{n}`' for n in unreviewed)} work none is enabled, "
                   "so say in your report that the change had no review")

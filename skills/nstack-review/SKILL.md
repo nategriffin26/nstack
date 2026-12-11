@@ -9,7 +9,7 @@ A review earns its cost two ways: catching what would actually hurt Nate on his 
 
 This is not an abstract style pass, generic threat model, or theoretical bug hunt. Failures with no path to his setup and missing safeguards nobody asked for are not findings. Edge cases off his paths belong to tests, `skill://nstack-verify`, and `skill://nstack-formal` (unless the requester asks for a bug hunt by name).
 
-Prefer a reviewer from another model family than the author. When no other family is enabled, run a fresh critic of the same family that did not write the change and note that in the report. A quick verdict reports only what should change what ships; a deep critic (one-way doors, data migrations, cutovers, or `/nstack review`) covers every class.
+The reviewer is the one the subagent routing (`~/.omp/agent/AGENTS.md`, generated from the roster) names for the author's agent, never the agent that wrote the change; a same-family review is noted in the report. A quick verdict reports only what should change what ships; a deep critic (one-way doors, data migrations, cutovers, or `/nstack review`) covers every class.
 
 Your review is advice—the lead and builder know things you do not and take or leave each finding by judgment. Be bold: if throwing code away, redesigning, or taking a cleaner approach beats patching edges, say so plainly.
 

@@ -105,7 +105,7 @@ class SwitchedOff(InstallCase):
         p = self.install("task:\n  disabledAgents: [astra]\n")
         self.assertEqual(p.returncode, 0, p.stdout)
         routing = self.installed("AGENTS.md")
-        self.assertIn("no other family is enabled, so run a fresh `opus` critic", routing)
+        self.assertIn("no agent of another family holds a role, so run a fresh `opus` critic", routing)
         self.assertNotIn("work goes to `astra`", routing)
 
     def test_off_reader_is_not_offered_to_authors(self):
@@ -142,7 +142,7 @@ class SwitchedOff(InstallCase):
         self.assertEqual(p.returncode, 0, p.stdout)
         routing = self.installed("AGENTS.md")
         self.assertIn("`gem` work goes to `opus`", routing)
-        self.assertIn("for `opus` or `sonnet` work no other family is enabled, so run a fresh `opus` critic",
+        self.assertIn("for `opus` or `sonnet` work no agent of another family holds a role, so run a fresh `opus` critic",
                       routing)
 
 class Catalog(InstallCase):

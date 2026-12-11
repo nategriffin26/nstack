@@ -30,10 +30,10 @@ Each question comes with a recommended default, and work that does not depend on
 
 | Piece | Loads | What it does |
 |---|---|---|
-| `omp-rules.md` | every session and subagent, always | The floor: thirteen standing rules in under 4,000 characters |
+| `omp-rules.md` | every session and subagent, always | The floor: fourteen standing rules in under 4,000 characters |
 | `skills/nstack` | before features, multi-step changes, unsettled fixes, and agent briefs; autoloaded into author agents | The method: firm at **Start** and **Done**, freedom and craft in between, with subagent, ledger, review, and testing detail in `references/execution.md` |
 | `skills/nstack-design` | large asks: rewrites, new systems, unsettled architecture or look | Ground the facts, walk real failures on your setup, and write the one-page shape with vertical slices |
-| `skills/nstack-review` | reviews and critic verdicts | What could hurt on the real setup and what to cut, tighten, or redesign, as advice; prefers another model family, falls back to a fresh same-family critic |
+| `skills/nstack-review` | reviews and critic verdicts | What could hurt on the real setup and what to cut, tighten, or redesign, as advice, from the reviewer the roster's routing names |
 | `skills/nstack-verify` | when proof needs more than tests, a number decides something, or speed is the goal | Proof on the real surface, audited numbers before decisions, and a profiled speed loop |
 | `skills/nstack-writing` | before prose anyone reads beyond a few lines | Plain-English writing rules, working-vs-reporting register split, tiered edit pass, a 28-pattern catalog (`references/catalog.md`), genre/voice guides (`references/genres.md`), and an offline linter (`scripts/prose_lint.py`) |
 | `skills/nstack-research` | whenever outside facts are needed | Picks the right depth (Look up, Dig, Wave, or Trail), checks earlier research first, and saves findings |
@@ -63,7 +63,7 @@ Each question comes with a recommended default, and work that does not depend on
 | `/nstack <task>` | Runs the task under the full method; useful when a session treats a real feature as a quick fix |
 | `/nstack shape <ask>` | The one-page shape and one batch of questions; builds nothing |
 | `/nstack grill [topic]` | Rounds of numbered questions on the important decisions, each with a recommended answer |
-| `/nstack review` | One deep review of the current change (cross-family preferred; fresh same-family fallback) |
+| `/nstack review` | One deep review of the current change by the reviewer the roster's routing names |
 | `/nstack verify` | Proves the current work on the real surface and audits any measured number |
 | `/nstack formal [area]` | Formally verifies the riskiest promise in the repo or named area; `formal maintain` resyncs an existing check |
 | `/nstack correct <mistake>` | Fixes a recurring mistake in structure (type, lint check, or test), proven against a real past instance |
