@@ -11,7 +11,7 @@ Nate typed `/brief` before the request below. Do not do the task. Write the prom
    - What exists: the verified facts with paths, versions and the commands that showed them; mark anything unverified.
    - Settled: his decisions and your defaults, each marked as which.
    - Open: choices left to the agent's judgment, and the questions only Nate can answer, asked up front in one batch with a recommended default; only those that change the result.
-   - Done means: the observable result where he will use it, the evidence to report, and the one-way doors that wait for his yes (spending, sending or publishing as him, deleting).
+   - Done means: the observable result where he will use it, the evidence to report, and the one-way doors that wait for his yes (spending, sending or publishing as him, deleting what cannot come back).
 
    Leave the method to the agent unless the method is the point. Add no step, check, deliverable or safeguard that he did not ask for and the work does not need. Do not restate rules the agent already loads (nstack, AGENTS.md); name a skill only where it changes what the agent does.
 
