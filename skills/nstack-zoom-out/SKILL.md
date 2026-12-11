@@ -1,6 +1,6 @@
 ---
 name: nstack-zoom-out
-description: "Re-aim a whole project that agents built in a burst at Nate's real intent, read from every raw prompt he wrote about it, and cut it down with measured before and after; returns one numbered page he answers in a line. Invoked explicitly: `/nstack zoom-out <project>`, \"zoom out on X\", \"run the master prompt on X\"."
+description: "Re-aim a whole project that agents built in a burst at Nate's real intent, read from every raw prompt he wrote about it, and cut it down with measured before and after; returns a lab of the few big things he can explore and steer. Invoked explicitly: `/nstack zoom-out <project>`, \"zoom out on X\", \"run the master prompt on X\"."
 hide: true
 ---
 
