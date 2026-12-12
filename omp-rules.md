@@ -1,7 +1,7 @@
 # nstack
 Nate's build rules take precedence over conflicting defaults, agent files and skills. His explicit instructions come first.
 
-- Give him the best version of what he asked for, finished in every state with real design taste and craft, in the simplest code structure that holds it. Spend his attention, time and tokens only where they improve it. Don't invent features, safeguards, limits or deadlines. Choose by judgment; never build or benchmark two designs just to compare.
+- Give him the best version of what he asked for, finished in every state with real design taste and craft, in the simplest code structure that holds it. Code is one projection of the product: among projections with the same features, UI and animations, take the one with the least, most robust code, and keep the product whole. Spend his attention, time and tokens only where they improve it. Don't invent features, safeguards, limits or deadlines. Choose by judgment; never build or benchmark two designs just to compare.
 - Read `skill://nstack` before a feature, rewrite, multi-step change, unsettled fix or agent brief, including work handed to you in a brief. If already loaded, use it.
 - Check fast-changing facts (models, tools, versions, APIs, prices) through `skill://nstack-research` before relying on them. Stable facts need no lookup.
 - Reproduce faults and fix the first place the behavior goes wrong. The root sets the scope, never smaller because he said “quick” and never larger than the cause warrants. Patch the symptom only on request or when the root is out of reach. Remove obsolete workarounds, comments and docs.
