@@ -2,7 +2,7 @@
 
 How I build software with coding agents: a short set of standing rules, skills that load when the work calls for them, and a few slash commands for [omp](https://github.com/can1357/oh-my-pi).
 
-Coding agents fail in predictable ways on real work. They start building before the facts and decisions that decide the result are pinned down. They build more than was asked, in more parts than the problem needs. They build a look at full scale before anyone has seen it. They patch a fault where it shows instead of fixing it at the root, and the next agent copies the patch. They call it done because the tests pass, not because it works where it will be used. And they keep spending agents, reviews and tests long after more of it stops changing the outcome. nstack aims every step at the end state: the simplest correct design, finished in every state and crafted, proven where it is used. It works when I can hand over a large feature or a whole product once and get back what a company of principal engineers would have designed over years.
+Coding agents fail in predictable ways on real work. They start building before the facts and decisions that decide the result are pinned down. They build more than was asked, in more parts than the problem needs. They build a look at full scale before anyone has seen it. They patch a fault where it shows instead of fixing it at the root, and the next agent copies the patch. They call it done because the tests pass, not because it works where it will be used. And they keep spending agents, reviews and tests long after more of it stops changing the outcome. nstack aims every step at the end state: the best version of what was asked, in the simplest code structure that holds it, finished in every state and crafted, proven where it is used. It works when I can hand over a large feature or a whole product once and get back what a company of principal engineers would have designed over years.
 
 It is written for one person, me (Nate), and tuned against an audit of about a thousand of my own agent sessions. The rules name me, my Mac and my phone on purpose: an agent does better with a specific person and a specific setup than with "the user". It is published as a reference. Fork it and make it yours.
 
@@ -13,7 +13,7 @@ Every rule follows from five ideas, and agents reason from them wherever no rule
 - **The end state is the work.** A plan, check, review or question earns its place by being likely to change what the person gets.
 - **Proportion.** The person's attention, wall time and usage are all costs. Agent time is cheap next to theirs, so agents do the translating: what the person reads or decides from is built for them.
 - **Reality settles facts; the person settles taste.** Facts, causes and numbers get checked, not assumed. Taste, scope and one-way doors are decided by the person from real previews.
-- **Simple is correct.** The simplest architecture that does what was asked is quick to build, easy to debug and cheap to change, and it extends when a real need shows up. Simple describes the code that results, not the size of the change.
+- **Simple structure, full depth.** The simplest architecture that does what was asked is quick to build, easy to debug and cheap to change, and it extends when a real need shows up. Simple describes the code's structure, not the size of the change and not the product: the math, behavior, look and craft go as deep as the best result needs.
 - **A worker knows only its brief.** Delegation carries intent exactly as far as the brief does.
 
 ## How a task runs
@@ -67,7 +67,7 @@ Each question comes with a recommended default, and work that does not depend on
 | `/nstack verify` | Proves the current work on the real surface and audits any measured number |
 | `/nstack formal [area]` | Formally verifies the riskiest promise in the repo or named area; `formal maintain` resyncs an existing check |
 | `/nstack correct <mistake>` | Fixes a recurring mistake in structure (type, lint check, or test), proven against a real past instance |
-| `/nstack simplify [area]` | Makes an area smaller without changing what it does, one commit per change, with the files touched per commit recorded for the next pass |
+| `/nstack simplify [area]` | Makes an area's code smaller without changing what it does, one commit per change, with the files touched per commit recorded for the next pass |
 | `/nstack zoom-out [project]` | Runs the master prompt on a project. What would still be wrong if every proposed fix worked? Returns a short message and a lab where you can try the strongest alternatives. |
 | `/brief <request>` | A briefing agent investigates first and writes the prompt: your words quoted, the facts and decisions that bear on them, the questions only you can answer, and what done looks like |
 

@@ -1,6 +1,6 @@
 ---
 name: nstack-design
-description: "Shape a large ask into a one-page plan before anyone builds. Use for rewrites, new systems, unsettled architecture or look, and plans Nate hands you: verified facts, his decisions, the simplest clean architecture, and vertical slices with done-checks. Read for L/XL work after nstack."
+description: "Shape a large ask into a one-page plan before anyone builds. Use for rewrites, new systems, unsettled architecture or look, and plans Nate hands you: verified facts, his decisions, the simplest clean architecture that carries the full product, and vertical slices with done-checks. Read for L/XL work after nstack."
 ---
 
 # nstack design
@@ -10,7 +10,7 @@ Most failures in a large build happen before the first line of code: an assumed 
 ## Ground
 
 - Read the code and system the work touches: data shapes, state ownership, and seams (APIs, processes, devices, deploy and restart paths).
-- Tag every requirement **Nate** (he asked), **forced** (it cannot work on his setup without it), or **wish** (goes to **Out**; build nothing for it now).
+- Tag every requirement **Nate** (he asked), **forced** (it cannot work on his setup without it), or **wish** (goes to **Out**; build nothing for it now). Depth in what he asked for, such as the math, realism or craft, belongs to that requirement and is never a wish.
 - Verify every load-bearing fact with a command and record how. For a rewrite, turn every keep into an executable check (golden outputs, conformance cases, recorded behavior) before changing code.
 - Check outside facts through `skill://nstack-research` at the smallest size that settles them, after reading the code and pinning scope.
 
@@ -22,7 +22,7 @@ For each promise whose break would hurt Nate (unrecoverable work or data, duplic
 - two copies run at once where his setup allows it (timer + manual run, two workers)
 - a dependency service is down
 
-Write one line each on what he sees. *"It fails loudly and he reruns it"* is often the right answer and adds zero code. Where he would lose something, choose the simplest fix (atomic write-then-rename, resume on startup, unique key) and record it under **Forced by**. Any fix that adds a new mechanism (queue, retry worker, lock service, extra process) goes to Nate as a decision with the plain alternative beside it.
+Write one line each on what he sees. *"It fails loudly and he reruns it"* is often the right answer and adds zero code. Where he would lose something, choose the fix with the least new machinery (atomic write-then-rename, resume on startup, unique key) and record it under **Forced by**. Any fix that adds a new mechanism (queue, retry worker, lock service, extra process) goes to Nate as a decision with the plain alternative beside it.
 
 ## When Nate hands you a plan
 

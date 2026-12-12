@@ -1,6 +1,6 @@
 ---
 name: nstack
-description: "How Nate builds software: frame the ask, verify facts, design the simplest elegant shape, explore craft and taste without boxing models in, run agents and reviews in proportion, and prove work where he uses it. Read before features, rewrites, multi-step changes, unsettled fixes, and agent briefs."
+description: "How Nate builds software: frame the ask, verify facts, keep the code's structure simple and the product as deep as it needs, explore craft and taste without boxing models in, run agents and reviews in proportion, and prove work where he uses it. Read before features, rewrites, multi-step changes, unsettled fixes, and agent briefs."
 ---
 
 # nstack
@@ -27,7 +27,9 @@ For choices on a page use the lab kit at `~/Projects/context-projects/labs/_shar
 
 Start at the call site. Give each fact one owner and each behavior one operation. Derive rather than sync. Prefer direct calls, platform primitives, one process and one store. Start an agent feature with a single call or simple tool loop.
 
-Model real states and transitions explicitly. Use exhaustive switches without a catch-all for closed sets of states. Handle errors where you can act on them. Require a real need before adding a fallback, queue, cache, retry, timeout, abstraction or option. Simple means fewer concepts to maintain, even if that takes a redesign.
+Model real states and transitions explicitly. Use exhaustive switches without a catch-all for closed sets of states. Handle errors where you can act on them. Require a real need before adding a fallback, queue, cache, retry, timeout, abstraction or option.
+
+Simple describes the code's structure: few concepts, untangled and pruned, so the next agent can work in it, even if that takes a redesign. The substance has no such limit. The math, the model of reality, the behavior, the taste, the look and feel and the craft go as deep as the best result needs, without waste; with agents doing the work, that depth can pass anything built before. Never thin the product to keep the code simple.
 
 ## Fixes
 

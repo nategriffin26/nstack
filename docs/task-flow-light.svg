@@ -32,7 +32,7 @@ text{font-family:"Geist nstack",Geist,-apple-system,BlinkMacSystemFont,"Segoe UI
 <circle cx="46" cy="230" r="10" fill="rgba(40,85,239,.12)"/>
 <circle cx="46" cy="230" r="5" fill="#2855ef"/>
 <text class="name" x="74" y="235">design</text>
-<text class="detail" x="160" y="235" xml:space="preserve">simplest shape; <tspan class="you">you</tspan> settle taste from real previews</text>
+<text class="detail" x="160" y="235" xml:space="preserve">simple code, full depth; <tspan class="you">you</tspan> settle taste from real previews</text>
 <circle cx="46" cy="280" r="4.5" fill="#3c465c"/>
 <text class="name" x="74" y="285">build</text>
 <text class="detail" x="160" y="285" xml:space="preserve">slices, each ending in something you can see</text>
