@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,9 +61,9 @@ class InstallCase(unittest.TestCase):
         self.tmp.cleanup()
 
     def install(self, config: str | None = None, roles: dict = ROLES, agents: dict = AGENTS,
-                omit: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
-        """Run `install.py` with the given roster, catalog (every test model except `omit`) and config.yml;
-        stdout and stderr come back together."""
+                omit: tuple[str, ...] = (), args: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
+        """Run `install.py` with the given roster, catalog (every test model except `omit`), config.yml and extra
+        arguments; stdout and stderr come back together."""
         work = os.path.join(self.home, "work")
         os.makedirs(work)
         roster, catalog = os.path.join(work, "roster.toml"), os.path.join(work, "catalog.json")
@@ -75,7 +76,7 @@ class InstallCase(unittest.TestCase):
             with open(os.path.join(self.omp, "config.yml"), "w") as f:
                 f.write(config)
         env = {"PATH": os.environ.get("PATH", ""), "HOME": self.home}
-        return subprocess.run([sys.executable, "-B", INSTALL, "--roster", roster, "--catalog", catalog], env=env,
+        return subprocess.run([sys.executable, "-B", INSTALL, "--roster", roster, "--catalog", catalog, *args], env=env,
                               cwd=self.home, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
 
     def installed(self, *parts: str) -> str:
@@ -183,6 +184,18 @@ class Roster(InstallCase):
         self.assertIn("- Hard systems work: `astra` (GPT-6 Astra). Complex debugging and concurrency.", routing)
         self.assertIn("work goes to `astra`", "\n".join(routing))
         self.assertFalse(self.lines(p, "NOTE") + self.lines(p, "WARN"), p.stdout)
+
+
+class Arguments(InstallCase):
+    def test_unknown_argument_installs_nothing(self):
+        """Bug: any argument but --check and --uninstall, `--help` included, ran a full install into ~/.omp."""
+        for arg in ("--help", "--no-dross"):
+            with self.subTest(arg=arg):
+                p = self.install(args=(arg,))
+                self.assertEqual(p.returncode, 0 if arg == "--help" else 2, p.stdout)
+                self.assertFalse(os.path.exists(os.path.join(self.omp, "AGENTS.md")), p.stdout)
+                self.assertFalse(os.path.exists(os.path.join(self.omp, "agents")), p.stdout)
+                shutil.rmtree(os.path.join(self.home, "work"))
 
 
 if __name__ == "__main__":

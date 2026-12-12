@@ -569,17 +569,24 @@ def check():
 
 
 if __name__ == "__main__":
-    args = set(sys.argv[1:])
-    if "--roster" in sys.argv:
-        ROSTER = Path(sys.argv[sys.argv.index("--roster") + 1]).resolve()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="verify the installed state; exit 1 on any problem")
+    mode.add_argument("--uninstall", action="store_true", help="remove nstack and restore what the first install replaced")
+    parser.add_argument("--roster", type=Path, help="render this roster instead of roster.toml; backups go beside it")
+    parser.add_argument("--catalog", type=Path, help="read omp's model catalog from this JSON file instead of `omp models`")
+    opts = parser.parse_args()
+    if opts.roster:
+        ROSTER = opts.roster.resolve()
         if ROSTER != REPO / "roster.toml":
             BACKUPS = ROSTER.parent / "backups"
             BASELINE = BACKUPS / "baseline"
-    if "--catalog" in sys.argv:
-        CATALOG = Path(sys.argv[sys.argv.index("--catalog") + 1]).resolve()
-    if "--check" in args:
+    if opts.catalog:
+        CATALOG = opts.catalog.resolve()
+    if opts.check:
         sys.exit(0 if check() else 1)
-    if "--uninstall" in args:
+    if opts.uninstall:
         uninstall()
     else:
         install()
