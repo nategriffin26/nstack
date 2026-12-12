@@ -89,11 +89,13 @@ Needs omp and Python 3.12 or newer. Used on macOS.
 gh repo clone nategriffin26/nstack ~/Projects/nstack
 cd ~/Projects/nstack
 python3 install.py              # back up, install, then run --check
-python3 install.py --check      # verify links, generated files, rule blocks, sizes and roster models
-python3 install.py --uninstall  # remove nstack and restore what the first install replaced
+python3 install.py --check      # verify links, generated files, rule blocks and roster models
+python3 install.py --uninstall  # remove nstack and restore the paths it replaced
 ```
 
-The installer symlinks the skills, commands and extensions into `~/.omp/agent/`, `tools/web.py` to `~/.local/bin/web`, `tools/skill_eval.py` to `~/.local/bin/skill-eval`, and `tools/transcribe.py`, `tools/pdf_text.py` and `tools/ocr.py` to `transcribe`, `pdf-text` and `ocr` there, generates one agent file per roster agent, and writes marked blocks into `~/.omp/agent/RULES.md` and `~/.omp/agent/AGENTS.md`. The first install backs up everything it touches to `local/backups/baseline/`, and `--uninstall` restores from there; every later install writes a dated backup and removes links to files the repository no longer has. Edit files in the repository, never the installed copies, and rerun the installer.
+The installer links skills, commands and extensions into `~/.omp/agent/` and the five commands (`web`, `skill-eval`, `transcribe`, `pdf-text`, `ocr`) into `~/.local/bin/`. It generates an agent file per roster entry and writes marked blocks in `~/.omp/agent/RULES.md` and `~/.omp/agent/AGENTS.md`. Edit the source and rerun the installer, not the generated files.
+
+`local/backups/baseline/` records each path when the installer first takes it over. Updates also leave dated backups. Uninstall restores missing originals, keeps later edits outside the instruction blocks and archives the baseline. For a checkout or roster outside your home, new backups go under `~/.local/state/nstack/backups/` so each user keeps their own originals.
 
 `web` reads its keys from the environment or `~/.omp/agent/keys.env`: `EXA_API_KEY` for search, `TINYFISH_API_KEYS` (comma-separated free keys) for reading and as the search fallback, optionally `BRAVE_API_KEY`, `SERPER_API_KEY` and `PARALLEL_API_KEY`, and `OPENROUTER_API_KEY` for the support score `web check` gives each claim (without it, check skips the score and says so). `web save` and `web prior` keep research in [nbrain](https://github.com/nategriffin26/nbrain) when its CLI is on PATH.
 
@@ -122,7 +124,7 @@ omp's own agent settings decide which roster agents are on and which model each 
 3. **Pick your models.** `roster.toml` maps roles (author, systems, taste, implementer, reader, research, verify) to agents and agents to models from `omp models`; `family` decides which models review each other.
 4. **Install and probe.** Run a fresh omp session on an ordinary-looking task in a scratch repo, and judge it by what the agent actually read, ran and changed, not by what it says it followed.
 
-`--check` holds `omp-rules.md` under 4,000 characters and each skill under 20,000: the rules ride on every turn of every session, so the floor stays short and the detail loads on demand.
+Keep `omp-rules.md` short. Every session carries it. Put details in the skill that needs them.
 
 ## Credits
 

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 INSTALL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "install.py")
 
@@ -65,7 +66,7 @@ class InstallCase(unittest.TestCase):
         """Run `install.py` with the given roster, catalog (every test model except `omit`), config.yml and extra
         arguments; stdout and stderr come back together."""
         work = os.path.join(self.home, "work")
-        os.makedirs(work)
+        os.makedirs(work, exist_ok=True)
         roster, catalog = os.path.join(work, "roster.toml"), os.path.join(work, "catalog.json")
         with open(roster, "w") as f:
             f.write(roster_toml(roles, agents))
@@ -166,6 +167,129 @@ class Pinned(InstallCase):
         self.assertFalse([line for line in self.lines(p, "WARN") if "sonnet" in line], p.stdout)
         self.assertIn("`sonnet` (pinned in omp to anthropic/claude-opus-5-5)", self.installed("AGENTS.md"))
 
+    def test_review_uses_the_pinned_models_family(self):
+        p = self.install("task:\n  agentModelOverrides:\n    astra: anthropic/claude-opus-5-5:medium\n")
+        self.assertEqual(p.returncode, 0, p.stdout)
+        routing = self.installed("AGENTS.md")
+        self.assertNotIn("work goes to `astra`", routing)
+        self.assertIn("fresh `opus` critic", routing)
+
+    def test_check_detects_effort_change_without_a_model_change(self):
+        self.assertEqual(self.install().returncode, 0)
+        config = "task:\n  agentModelOverrides:\n    opus: anthropic/claude-opus-5-5:high\n"
+        p = self.install(config, args=("--check",))
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("routing", p.stdout)
+        self.assertEqual(self.install().returncode, 0)
+        self.assertIn("high for `opus`", self.installed("AGENTS.md"))
+
+
+class InstalledFiles(InstallCase):
+    def test_two_homes_using_one_roster_restore_their_own_files(self):
+        agent = Path(self.omp, "agents", "opus.md")
+        agent.parent.mkdir(parents=True)
+        agent.write_text("first original")
+        self.assertEqual(self.install().returncode, 0)
+        work = Path(self.home, "work")
+        with tempfile.TemporaryDirectory() as other:
+            second = Path(other, ".omp", "agent", "agents", "opus.md")
+            second.parent.mkdir(parents=True)
+            second.write_text("second original")
+            for args in ([], ["--uninstall"]):
+                subprocess.run([sys.executable, "-B", INSTALL, "--roster", work / "roster.toml",
+                                "--catalog", work / "catalog.json", *args], check=True, capture_output=True,
+                               env={"HOME": other, "PATH": os.environ["PATH"]})
+            self.assertEqual(second.read_text(), "second original")
+        self.assertEqual(self.install(args=("--uninstall",)).returncode, 0)
+        self.assertEqual(agent.read_text(), "first original")
+
+    def test_skill_exclusion_leaves_existing_files_in_place(self):
+        agent = Path(self.omp, "agents", "opus.md")
+        agent.parent.mkdir(parents=True)
+        agent.write_text("original")
+        p = self.install("skills:\n  ignoredSkills: [nstack]\n")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertEqual(agent.read_text(), "original")
+
+    def test_install_replaces_an_agent_link_without_writing_through_it(self):
+        agent = Path(self.omp, "agents", "opus.md")
+        agent.parent.mkdir(parents=True)
+        target = agent.parent / "mine.md"
+        target.write_text("my agent")
+        agent.symlink_to(target.name)
+        self.assertEqual(self.install().returncode, 0)
+        self.assertEqual(target.read_text(), "my agent")
+        self.assertFalse(agent.is_symlink())
+        self.assertEqual(self.install(args=("--uninstall",)).returncode, 0)
+        self.assertEqual(agent.readlink(), Path(target.name))
+        self.assertEqual(agent.read_text(), "my agent")
+
+    def test_uninstall_recovers_the_original_for_each_new_roster_name(self):
+        self.assertEqual(self.install().returncode, 0)
+        agent = Path(self.omp, "agents", "spare.md")
+        for original in ("first", "changed after uninstall"):
+            agent.write_text(original)
+            self.assertEqual(self.install(agents={**AGENTS, **SPARE}).returncode, 0)
+            self.assertIn("Claude Haiku", agent.read_text())
+            self.assertEqual(self.install().returncode, 0)
+            self.assertEqual(self.install(args=("--uninstall",)).returncode, 0)
+            self.assertTrue(agent.is_file(), original)
+            self.assertEqual(agent.read_text(), original)
+
+    def test_local_skill_does_not_belong_to_the_installer_by_prefix(self):
+        skill = Path(self.omp, "skills", "nstack-custom", "SKILL.md")
+        skill.parent.mkdir(parents=True)
+        skill.write_text("personal")
+        p = self.install()
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertTrue(skill.is_file())
+        self.assertEqual(skill.read_text(), "personal")
+
+    def test_duplicate_instructions_are_detected_and_removed_without_joining_user_lines(self):
+        self.assertEqual(self.install().returncode, 0)
+        installed = {name: self.installed(name) for name in ("AGENTS.md", "RULES.md")}
+        for name in installed:
+            file = Path(self.omp, name)
+            file.write_text("before\n" + file.read_text() + "after\n<!-- nstack:begin -->\nobsolete\n<!-- nstack:end -->\n")
+        p = self.install(args=("--check",))
+        self.assertEqual(p.returncode, 1, p.stdout)
+        for name in ("AGENTS.md", "RULES.md"):
+            self.assertIn(name, p.stdout)
+        self.assertEqual(self.install().returncode, 0)
+        for name, original in installed.items():
+            self.assertEqual(self.installed(name).strip(), f"before\n{original}after")
+        self.assertEqual(self.install(args=("--uninstall",)).returncode, 0)
+        for name in ("AGENTS.md", "RULES.md"):
+            self.assertEqual(self.installed(name).strip(), "before\nafter")
+
+    def test_uninstall_restores_the_original_routing_in_linked_instructions(self):
+        original = Path(self.home, "shared.md")
+        text = "# Subagent routing\nOriginal directions\n\n# Other\n"
+        original.write_text(text)
+        link = Path(self.omp, "AGENTS.md")
+        link.parent.mkdir(parents=True)
+        link.symlink_to(original)
+        self.assertEqual(self.install().returncode, 0)
+        link.write_text(link.read_text() + "Later edits\n")
+        self.assertEqual(self.install(args=("--uninstall",)).returncode, 0)
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(original.read_text(), text + "Later edits\n")
+
+    def test_unpaired_markers_cannot_swallow_user_text(self):
+        self.assertEqual(self.install().returncode, 0)
+        installed = {name: self.installed(name) for name in ("AGENTS.md", "RULES.md")}
+        for name, text in installed.items():
+            file = Path(self.omp, name)
+            for broken in ("<!-- nstack:begin -->\nnotes\n" + text, text + "notes\n<!-- nstack:end -->"):
+                for mode in ((), ("--uninstall",), ("--check",)):
+                    with self.subTest(name=name, mode=mode, broken=broken[:24]):
+                        file.write_text(broken)
+                        p = self.install(args=mode)
+                        self.assertEqual(p.returncode, 1, p.stdout)
+                        self.assertIn("marker", p.stdout)
+                        self.assertEqual(file.read_text(), broken)
+            file.write_text(text)
+
 
 class Roster(InstallCase):
     def test_invalid_roster_installs_nothing(self):
@@ -175,6 +299,14 @@ class Roster(InstallCase):
         self.assertNotEqual(p.returncode, 0, p.stdout)
         self.assertIn("nothing installed", p.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.omp, "AGENTS.md")))
+
+    def test_agent_name_cannot_replace_an_unrelated_file(self):
+        path = Path(self.omp, "personal.md")
+        path.parent.mkdir(parents=True)
+        path.write_text("original")
+        p = self.install(agents={**AGENTS, '"../personal"': SPARE["spare"]})
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertEqual(path.read_text(), "original")
 
     def test_routing_unchanged_when_nothing_is_switched(self):
         """Bug: with nothing switched, the routing changes."""
