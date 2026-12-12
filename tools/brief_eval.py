@@ -3,7 +3,7 @@
 
   tools/brief_eval.py run    --task T[,T...] --arm direct --arm brief:NAME [--reps N] [--jobs N]
   tools/brief_eval.py briefs --task T[,T...] --arm brief:NAME [--reps N] [--jobs N]   brief only, scored on the rubric
-  tools/brief_eval.py judge  [--task T,...]     judge every finished run that has no verdict yet
+  tools/brief_eval.py judge  [--task T,...] [--arm A ...]   fill missing verdicts on non-excluded runs
   tools/brief_eval.py report [--task T,...] [--arm A ...]
   tools/brief_eval.py exclude RUN --reason WHY  keep a run out of the report (a leak the sandbox could not stop)
 
@@ -11,19 +11,18 @@ A task replays a real past request of Nate's (local/evals/brief/tasks/<id>/task.
 of the repo at the commit before he asked. The clone holds only the history up to that commit and has no remote. Arms:
   direct      Nate's request, verbatim, is the executor's first message.
   brief:NAME  a briefer runs the instructions in local/evals/brief/briefers/NAME.md over the request in the same clone,
-              and its final message, verbatim, is a fresh executor's first message. brief:shipped runs the
-              instructions /brief ships (extensions/brief.md), the way /brief does.
-Briefer and executor run Opus 5.5 at high thinking, Nate's default session model. A run is scored at its first stop
-(the executor's final reply and the repo diff) against the task's hindsight rubric (rubric.json) by GPT-6 Astra, which
-sees only the run's directory and so does not know the arm. `briefs` scores a brief alone against the same rubric: a
-cheap signal for tuning briefer instructions before paying for executors.
+              and its final message is a fresh executor's first message. brief:shipped uses extensions/brief.md.
+              The live /brief command instead sends the brief into the current session, with its existing history.
+Briefer and executor run Opus 5.5 at high thinking. Astra scores the first stop (the executor's final reply and the
+repo diff) against the task's hindsight rubric (rubric.json). The judge prompt does not name the arm. `briefs` scores
+the brief alone against the same rubric, not the executor's result.
 
 Every run gets a project .omp/ layer that turns off Executor, Dross memory, the agent bridge and X, and routes muse,
 gemini and researcher subagents to Sonnet (subscriptions only). Every session also runs under sandbox-exec (see
 `sandbox`): Nate's project trees (bar what omp itself loads), omp's sessions and prompt history, the brain, account
 credentials and a task's `deny_paths` are unreadable, and local services are unreachable. A replay that finds the real
-outcome measures nothing, and one that acts as Nate (an Executor call, his Chrome) changes his real accounts. Runs that
-still try those paths, or name the repo on GitHub, are listed as leaks.
+outcome measures nothing, and one that acts as Nate (an Executor call, his Chrome) changes his real accounts. Leak
+flags are possible attempts recorded at run time, not proof of access or isolation.
 Sessions, briefs, verdicts and metrics live in local/evals/brief/meta/<run>/; the judge's view of a run (clone,
 reply.md, diff.patch) lives in /tmp/brief-eval/<run>/, outside any directory whose AGENTS.md omp would load.
 """
@@ -345,22 +344,60 @@ def last_json(text):
     blocks = re.findall(r"```json\s*\n(.*?)\n```", text, re.S)
     if not blocks:
         raise RuntimeError("no ```json block in the verdict")
-    return json.loads(blocks[-1])
+    def unique_keys(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("duplicate JSON key in verdict")
+        return obj
+
+    verdict = json.loads(blocks[-1], object_pairs_hook=unique_keys)
+    if not isinstance(verdict, dict):
+        raise ValueError("expected a JSON object for the verdict")
+    return verdict
 
 
 def criteria_lines(rubric):
     return "\n".join(f"- {c['id']} [{c['kind']}] {c['text']}" for c in rubric["criteria"])
 
 
+def _ratings(rubric, verdict, field):
+    """Match each rubric criterion to exactly one judge answer, in any order."""
+    def by_id(source):
+        entries = source.get("criteria") if isinstance(source, dict) else None
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("expected a nonempty criteria list")
+        indexed = {}
+        for c in entries:
+            key = c.get("id") if isinstance(c, dict) else None
+            if not isinstance(key, str) or not key or key in indexed:
+                raise ValueError(f"invalid or repeated criterion id: {key!r}")
+            indexed[key] = c
+        return indexed
+
+    criteria, answers = by_id(rubric), by_id(verdict)
+    if criteria.keys() != answers.keys():
+        raise ValueError(f"unmatched criterion ids: {sorted(criteria.keys() ^ answers.keys())}")
+    for key, criterion in criteria.items():
+        kind = criterion.get("kind")
+        if not isinstance(kind, str) or kind not in WEIGHT:
+            raise ValueError(f"unknown criterion kind for {key}")
+        yield kind, answers[key].get(field)
+
+
 def score(rubric, verdict):
-    passed = {c["id"]: bool(c["pass"]) for c in verdict["criteria"]}
-    missing = [c["id"] for c in rubric["criteria"] if c["id"] not in passed]
-    if missing:
-        raise RuntimeError(f"the verdict skipped {missing}")
-    positive = [c for c in rubric["criteria"] if c["kind"] != "must_not"]
-    got = sum(WEIGHT[c["kind"]] for c in positive if passed[c["id"]])
-    violations = sum(1 for c in rubric["criteria"] if c["kind"] == "must_not" and not passed[c["id"]])
-    return max(0.0, round(100 * got / sum(WEIGHT[c["kind"]] for c in positive) - MUST_NOT_PENALTY * violations, 1)), violations
+    got = total = violations = 0
+    for kind, passed in _ratings(rubric, verdict, "pass"):
+        if not isinstance(passed, bool):
+            raise ValueError("pass must be true or false")
+        if kind == "must_not":
+            violations += not passed
+        else:
+            total += WEIGHT[kind]
+            if passed:
+                got += WEIGHT[kind]
+    if not total:
+        raise ValueError("a run needs at least one must or should criterion")
+    return max(0.0, round(100 * got / total - MUST_NOT_PENALTY * violations, 1)), violations
 
 
 def judge_one(record):
@@ -376,19 +413,29 @@ def judge_one(record):
     code, wall, since = omp(prompt, view, sessions, JUDGE_MODEL, JUDGE_LIMITS, meta / "judge.log", record["id"], task)
     metrics, text, _ = session_metrics(sessions, since)
     verdict = last_json(text)
-    record["judge"] = {"exit": code, "wall_s": wall, "cost_usd": metrics["cost_usd"], **verdict}
+    satisfaction = verdict.get("satisfaction")
+    if type(satisfaction) not in (int, float) or not 1 <= satisfaction <= 10:
+        raise ValueError("satisfaction must be a number from 1 to 10")
+    record["judge"] = {**verdict, "exit": code, "wall_s": wall, "cost_usd": metrics["cost_usd"]}
     record["score"], record["must_not_violations"] = score(task["rubric"], verdict)
-    record["satisfaction"] = verdict["satisfaction"]
+    record["satisfaction"] = satisfaction
     save(meta, record)
     return record
 
 
 def brief_score(rubric, verdict):
     value = {"covered": 1, "silent": 0, "conflict": -1}
-    v = {c["id"]: c["verdict"] for c in verdict["criteria"]}
-    total = sum(WEIGHT[c["kind"]] for c in rubric["criteria"])
-    got = sum(WEIGHT[c["kind"]] * value[v[c["id"]]] for c in rubric["criteria"])
-    hurts = sum(1 for o in verdict.get("unasked_orders", []) if o.get("effect") == "hurts")
+    got = total = 0
+    for kind, rating in _ratings(rubric, verdict, "verdict"):
+        if not isinstance(rating, str) or rating not in value:
+            raise ValueError(f"unknown brief verdict: {rating!r}")
+        total += WEIGHT[kind]
+        got += WEIGHT[kind] * value[rating]
+    orders = verdict.get("unasked_orders")
+    if not isinstance(orders, list) or any(not isinstance(o, dict) or o.get("effect") not in
+                                          ("helps", "neutral", "hurts") for o in orders):
+        raise ValueError("expected unasked_orders with effect helps, neutral or hurts")
+    hurts = sum(o["effect"] == "hurts" for o in orders)
     return round(100 * got / total - 5 * hurts, 1), hurts
 
 
@@ -403,7 +450,7 @@ def judge_brief(record):
                             meta / "brief-judge.log", record["id"], task)
     metrics, text, _ = session_metrics(sessions, since)
     verdict = last_json(text)
-    record["brief_judge"] = {"exit": code, "wall_s": wall, "cost_usd": metrics["cost_usd"], **verdict}
+    record["brief_judge"] = {**verdict, "exit": code, "wall_s": wall, "cost_usd": metrics["cost_usd"]}
     record["brief_score"], record["brief_hurts"] = brief_score(task["rubric"], verdict)
     save(meta, record)
     return record
@@ -420,7 +467,7 @@ def records(tasks=None, arms=None):
 
 def unjudged(record):
     """The verdicts a finished record still needs: its brief's, then its run's."""
-    return record["status"] == "done" and (
+    return record["status"] == "done" and not record.get("excluded") and (
         (record["arm"].startswith("brief:") and "brief_score" not in record)
         or (record["kind"] == "run" and "score" not in record))
 
@@ -461,60 +508,79 @@ def execute(tasks, arms, reps, jobs, kind):
         concurrent.futures.wait(verdicts)
 
 
-def med(values):
-    values = [v for v in values if v is not None]
-    if not values:
+def med(values, digits=1):
+    if not values or None in values:
         return "-"
-    m = statistics.median(values)
-    return f"{m:.1f}" if len(values) == 1 else f"{m:.1f} ({min(values):.0f}-{max(values):.0f})"
+    result = f"{statistics.median(values):.{digits}f}"
+    if len(values) > 1:
+        result += f" ({min(values):.{digits}f}-{max(values):.{digits}f})"
+    return result
 
 
 def report(tasks, arms):
-    rows = [r for r in records(tasks, arms) if r["status"] == "done" and not r.get("excluded")]
-    runs = [r for r in rows if r["kind"] == "run"]
-    briefs = [r for r in rows if r["kind"] == "brief" or "brief_score" in r]
-    def cost(r):
-        return sum(r.get(s, {}).get("cost_usd", 0) for s in ("briefer", "executor"))
-    def tokens(r):
-        return sum(r.get(s, {}).get("tokens", 0) for s in ("briefer", "executor")) / 1000
-    def minutes(r):
-        return sum(r.get(s, {}).get("wall_s", 0) for s in ("briefer", "executor")) / 60
+    all_rows = records(tasks, arms)
+    if not all_rows:
+        print("No matching records.")
+        return
+    runs, briefs = {}, {}
+    for r in all_rows:
+        if r["status"] != "done" or r.get("excluded"):
+            continue
+        key = (r["task"], r["arm"])
+        if r["kind"] == "run":
+            runs.setdefault(key, []).append(r)
+        if "briefer" in r:
+            briefs.setdefault(key, []).append(r)
+
+    def usage(r, field, unit=1):
+        stages = ("executor",) if r["arm"] == "direct" else ("briefer", "executor")
+        values = [r.get(s, {}).get(field) for s in stages]
+        return sum(values) / unit if None not in values else None
+
     if runs:
-        print("Runs: score 0-100 against the hindsight rubric; satisfaction 1-10; cost in USD at API prices (briefer +"
-              " executor, subagents included); median (min-max)\n")
-        print(f"| task | arm | n | score | satisfaction | cost $ | tokens k | minutes | subagents | stopped | leaks |")
+        print("Runs: median (min-max). Scores use judged runs; usage includes all listed runs, briefer and executor"
+              " with subagents. USD at API prices; tokens include cache reads and writes. Flags indicate possible leaks.\n")
+        print("| task | arm | judged/total | score | satisfaction | cost $ | tokens k | minutes | subagents | stopped | flags |")
         print("|---|---|---|---|---|---|---|---|---|---|---|")
-        keys = sorted({(r["task"], r["arm"]) for r in runs})
-        for t, a in keys:
-            g = [r for r in runs if (r["task"], r["arm"]) == (t, a)]
-            print(f"| {t} | {a} | {len(g)} | {med([r.get('score') for r in g])} | {med([r.get('satisfaction') for r in g])}"
-                  f" | {med([cost(r) for r in g])} | {med([tokens(r) for r in g])} | {med([minutes(r) for r in g])}"
-                  f" | {med([r['executor']['subagents'] + r.get('briefer', {}).get('subagents', 0) for r in g])}"
-                  f" | {sum(1 for r in g if r['executor']['exit'] != 0)} | {sum(1 for r in g if r.get('leaks'))} |")
-        print("\nBy arm, the mean over tasks of each task's median:\n")
-        print("| arm | tasks | score | satisfaction | cost $ | minutes |")
-        print("|---|---|---|---|---|---|")
-        for a in sorted({r["arm"] for r in runs}):
-            per = {}
-            for r in runs:
-                if r["arm"] == a:
-                    per.setdefault(r["task"], []).append(r)
-            def mean_of(f):
-                vals = [statistics.median(v) for g in per.values() if (v := [f(r) for r in g if f(r) is not None])]
-                return f"{statistics.mean(vals):.1f}" if vals else "-"
-            print(f"| {a} | {len(per)} | {mean_of(lambda r: r.get('score'))} | {mean_of(lambda r: r.get('satisfaction'))}"
-                  f" | {mean_of(cost)} | {mean_of(minutes)} |")
+        by_arm = {a: {} for a in sorted(set(arms) if arms else {r["arm"] for r in all_rows if r["kind"] == "run"})}
+        digits = (1, 1, 2, 1, 1)
+        for (t, a), g in sorted(runs.items()):
+            judged = [r for r in g if r.get("score") is not None and r.get("satisfaction") is not None]
+            columns = ([r["score"] for r in judged], [r["satisfaction"] for r in judged],
+                       [usage(r, "cost_usd") for r in g], [usage(r, "tokens", 1000) for r in g],
+                       [usage(r, "wall_s", 60) for r in g])
+            if len(judged) == len(g):
+                by_arm[a][t] = [statistics.median(c) if None not in c else None for c in columns]
+            cells = " | ".join(med(c, n) for c, n in zip(columns, digits))
+            exits = [r.get("executor", {}).get("exit") for r in g]
+            stopped = sum(code != 0 for code in exits) if None not in exits else "-"
+            print(f"| {t} | {a} | {len(judged)}/{len(g)} | {cells} | {med([usage(r, 'subagents') for r in g])}"
+                  f" | {stopped} | {sum(bool(r.get('leaks')) for r in g)} |")
+
+        shared = sorted(set.intersection(*(set(per) for per in by_arm.values())))
+        if shared:
+            print(f"\nMean of task medians, only tasks fully judged in every arm: {', '.join(shared)}.\n")
+            print("| arm | tasks | score | satisfaction | cost $ | tokens k | minutes |")
+            print("|---|---|---|---|---|---|---|")
+            for a, per in by_arm.items():
+                columns = zip(*(per[t] for t in shared))
+                cells = " | ".join(f"{statistics.mean(c):.{n}f}" if None not in c else "-" for c, n in zip(columns, digits))
+                print(f"| {a} | {len(shared)} | {cells} |")
+        else:
+            print("\nNo task fully judged in every arm.")
     if briefs:
-        print("\nBriefs: score -100..100 (rubric coverage minus conflicts, minus 5 per harmful unasked order)\n")
-        print("| task | arm | n | brief score | harmful orders | briefer $ | briefer minutes | brief words |")
+        print("\nBriefs: coverage minus conflicts (-100 to 100), then subtract 5 per harmful unasked order.\n")
+        print("| task | arm | judged/total | brief score | harmful orders | briefer $ | briefer minutes | brief words |")
         print("|---|---|---|---|---|---|---|---|")
-        for t, a in sorted({(r["task"], r["arm"]) for r in briefs}):
-            g = [r for r in briefs if (r["task"], r["arm"]) == (t, a)]
-            words = [len((DATA / "meta" / r["id"] / "brief.md").read_text().split()) for r in g]
-            print(f"| {t} | {a} | {len(g)} | {med([r.get('brief_score') for r in g])} | {med([r.get('brief_hurts') for r in g])}"
-                  f" | {med([r['briefer']['cost_usd'] for r in g])} | {med([r['briefer']['wall_s'] / 60 for r in g])}"
-                  f" | {med(words)} |")
-    for r in records(tasks, arms):
+        for (t, a), g in sorted(briefs.items()):
+            judged = [r for r in g if r.get("brief_score") is not None]
+            files = (DATA / "meta" / r["id"] / "brief.md" for r in g)
+            words = [len(p.read_text().split()) if p.is_file() else None for p in files]
+            times = [r["briefer"].get("wall_s") for r in g]
+            print(f"| {t} | {a} | {len(judged)}/{len(g)} | {med([r['brief_score'] for r in judged])}"
+                  f" | {med([r.get('brief_hurts') for r in judged])} | {med([r['briefer'].get('cost_usd') for r in g], 2)}"
+                  f" | {med([s / 60 if s is not None else None for s in times])} | {med(words)} |")
+    for r in all_rows:
         if r["status"] != "done":
             print(f"\n{r['status']}: {r['task']} {r['arm']} #{r['rep']} ({r['id']}) {r.get('error', '')}")
         elif r.get("excluded"):
@@ -544,7 +610,7 @@ def main():
     elif a.command == "judge":
         lock = threading.Lock()
         with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
-            for r in records(tasks):
+            for r in records(tasks, a.arm):
                 if unjudged(r):
                     pool.submit(judge, r, lock)
     elif a.command == "exclude":

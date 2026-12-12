@@ -3,9 +3,9 @@
  * first message for the agent that does the work; that message is then sent in this session as his prompt.
  *
  * The briefer is a headless `omp -p` on this session's model and thinking level, in this session's directory, with
- * the instructions in brief.md beside this file. tools/brief_eval.py runs the same instructions the same way
- * (`--arm brief:shipped`) against replays of Nate's past requests; local/evals/brief holds the measurements behind
- * this version of the instructions. Its steps show in the status line while it works; it keeps no session of its own.
+ * the instructions in brief.md beside this file. tools/brief_eval.py replays these instructions in sandboxed
+ * clones with a fresh executor, not the current conversation. Its results live in local/evals/brief.
+ * The briefer shows its steps in the status line and keeps no session of its own.
  */
 import { readFileSync, realpathSync } from "node:fs";
 import * as path from "node:path";
