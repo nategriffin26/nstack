@@ -40,7 +40,7 @@ Everything else the script finds is a FLAG for judgment, and text that explains 
 
 1. **References.** Start from Nate's exemplar, the app's own theme or his saved styles (`skill_get` for `styles/apple-ios`, `styles/grok-bot` or `styles/stripe-press`). Measure a named visual reference with `skill://extract-taste`. Study galleries for technique, not dependencies.
 
-2. **Build in the app's own system.** SwiftUI: platform primitives and the app's theme (Dynamic Type, SF Symbols, system materials). Web: the project's existing CSS; a lab uses the lab kit. Pill and capsule buttons follow `skill://nstack` › `references/pill-buttons.md` (Nate: "use this for pills going forward", 2026-11-27). Craft detail lives in `references/vendor/` (below); read the part you are touching.
+2. **Build in the app's own system.** SwiftUI: platform primitives and the app's theme (Dynamic Type, SF Symbols, system materials). Web: the project's existing CSS. Pill and capsule buttons follow `skill://nstack` › `references/pill-buttons.md` (Nate: "use this for pills going forward", 2026-11-27). Craft detail lives in `references/vendor/` (below); read the part you are touching.
 
 3. **Self-explaining test.** For each piece of text, ask whether the screen needs it to be understood. If a sentence explains how to use the interface (what a control does, "Tap … to", where something will appear, an empty state's instructions), fix the design instead (affordance, placement, grouping, state, motion) and delete the sentence. Labels, data, errors that say what to do next, and the person's own content stay.
 

@@ -10,4 +10,4 @@ Read [gabriel’s master prompt, adapted for Nate](skill://nstack-zoom-out/refer
 
 Find his own words across the project, newest first. Read original exchanges, including the proposal behind an answer. In Dross Postgres use `messages` with `trigger='user'`, excluding tests. For omp use nbrain’s `sessions`, `session_search` and `fetch` (check parent folders too); `search` for older notes. Briefs, bridge messages and memory summaries are leads. A default isn't his pick. Approval authorizes what he agreed to. It doesn't mean the design was the best possible.
 
-Give him a short text through Dross linking to a lab. Lead with the change that matters most. Let him try the same real situation under the strongest designs and see what his choice changes. A few big things he can steer, never a numbered inventory.
+Send a short text through Dross linking to a lab (`skill://nstack` › Taste and design). Lead with the biggest change. Show where the current design fails and let him test the strongest alternatives on that case. Keep the evidence within reach of the claim. Give him a few decisions he can steer, never a numbered inventory.

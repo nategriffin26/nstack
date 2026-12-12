@@ -19,9 +19,11 @@ Make reversible calls yourself. Show Nate the consequences of the real forks, in
 
 ### Taste and design
 
-Start with the question the view answers. Remove what he already knows. Study real references and explore beyond them. Show the decisive screens first, with controls on the real thing for continuous choices such as timing and spacing.
+Start with the question the view answers. Remove what he already knows. Study real references and explore beyond them. For building or polishing the chosen UI use `skill://nstack-ui`; pill geometry is in `references/pill-buttons.md`.
 
-For choices on a page use the lab kit at `~/Projects/context-projects/labs/_shared/` (`README.md`, `SPEC.md`). Write content, not a copy of another lab. Mark recommendations as yours. A saved default alone isn't his vote. Keep the tapped choice still. For building or polishing the chosen UI use `skill://nstack-ui`; pill geometry is in `references/pill-buttons.md`.
+A lab is where Nate shapes the design by trying it. Choose the medium for the decision. Show the decisive moment first. Let him try each alternative on the same real material, feel the difference and comment there. Put continuous controls on the thing they change. Explain the cause or tradeoff he can't see, never how to use the page.
+
+Study the Dec 11 examples in `~/Projects/context-projects/labs/_shared/SPEC.md`: the memory lab tests a claim against its sources; the apps lab follows one task across devices. Neither sets a format. The adjacent `README.md` covers safe previews, optional parts and checks. Keep the tapped choice still. Save picks and comments as he goes. Mark recommendations as yours; a default isn't his vote.
 
 ## Design
 
