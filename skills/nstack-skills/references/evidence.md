@@ -11,7 +11,7 @@ Each rule in SKILL.md, the finding behind it, and where to read it. Writing rule
 ## Descriptions that route
 
 - **Neighbour-aware rewriting.** Skill++ rewrote only each new skill's name and description against its most similar existing skill (a body-grounded description leading with what the neighbour lacks, then "Does not cover" exclusions, 298 characters at most). With Claude Haiku 4.5 routing, full selection at 731 skills went from 36.4% to 76.3%. Without differentiation it fell to 56.6%, without name clarification to 61.6%, without exclusions to 64.6%. Contrast with the nearest skill beat contrast with a random one by 9.5 points. With randomly sampled additions the original metadata degraded much less (97.0% to 84.3%) and the gain was 8.9 points: the method fixes interference between similar skills. 18 of 85 audited descriptions overclaimed their body. https://arxiv.org/html/2611.00544v1
-- **What the router sees is short.** omp shows each skill as a hint of at most 12 words that its smol model compresses from the description (prompt: "WHEN to use; WHEN NOT only if it prevents confusion. Retain recognizable trigger words"), cached in `~/.omp/agent/skill-descriptions.db`; an unusable compression falls back to the first sentence or 99 characters (omp v18.15). nbrain's MCP instructions list the first sentence, cut at 200 characters. Codex caps the skill list at 2% of context and shortens descriptions first, so its docs say to front-load the key use case. https://learn.chatgpt.com/docs/build-skills
+- **What reaches the agent.** omp [19.4.2](https://github.com/can1357/oh-my-pi/pull/21105) restored full descriptions. Check the `<skills>` block in a recent worker's `session_init.systemPrompt` against `skill-eval catalog omp`. nbrain's MCP instructions list the first sentence, cut at 200 characters, then names alone when space runs out. Codex shortens descriptions first, so its docs say to lead with the key use case. https://learn.chatgpt.com/docs/build-skills
 - **Agents under-load skills.** A skill was never invoked in 56% of Vercel's eval cases; explicit trigger wording raised its pass rate from 53% to 79%. https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals. Anthropic's skill-creator: "Claude has a tendency to undertrigger skills". https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md
 
 ## Merge same-job skills
@@ -29,7 +29,7 @@ Each rule in SKILL.md, the finding behind it, and where to read it. Writing rule
 - Compact and standard skills gained +19.0 and +21.5 points; comprehensive documentation +0.7. SkillsBench, https://arxiv.org/html/2602.12670
 - 68.8% of 125 skill-induced functional failures came from on-topic skills prescribing wrong specifics, and 62.6% of efficiency regressions from excess procedure. https://arxiv.org/html/2608.11888v1
 - About 80% of 49 public coding skills changed nothing (+1.2 points on average). https://arxiv.org/html/2603.15401v1
-- Body under 500 lines; supporting files load on demand. https://agentskills.io/specification
+- The format recommends keeping the body under 500 lines and loading supporting files on demand. https://agentskills.io/specification
 
 ## Update by merging, not rewriting
 

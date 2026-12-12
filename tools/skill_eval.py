@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
-"""skill-eval: score how well each skill store routes real requests to the right skill.
+"""skill-eval: check which skills a model would choose from a store's catalog.
 
   skill-eval [--store S,...] [--runs N] [--model M]        score every case in the case file
   skill-eval --propose STORE:SKILL.md [--drop STORE:NAME]   score the store as it is and with the change, side by side
-  skill-eval catalog STORE [--propose ...] [--drop ...]     print the skill list exactly as that store's router sees it
+  skill-eval catalog STORE [--propose ...] [--drop ...]     print the catalog without calling a model
 
-Stores and what their router is shown:
-  omp     ~/.omp/agent/skills and ~/.agents/skills filtered by config.yml skills.includeSkills/ignoredSkills, without
-          hide or disable-model-invocation skills; each description as omp renders it: the <=12-word hint its smol model
-          compressed (cached in ~/.omp/agent/skill-descriptions.db), else the first sentence or 99-character preview
+Global catalogs (no project or session overrides):
+  omp     user and managed skills, full descriptions. Hidden and manual skills are readable by name but not listed.
   dross   Dross's agent_skills rows plus its built-ins, rendered by Dross's own formatSkillsCatalogInstruction
   brain   nbrain's skills, styles and built-ins as its MCP server instructions list them (first sentence, 200 chars)
   claude  ~/.claude/skills without disable-model-invocation skills
 
 A case is one JSON line in the case file: {"id", "store", "request", "expect": [names], "allow": [names], "source"}.
-`expect` is the set the router must load ([] means none fits); `allow` names extra loads that are not wrong.
-A run passes when the loaded set holds every expected name and nothing outside expect + allow.
-The router is a fresh model call per case and run (through `omp -p`) with the store's catalog as its system prompt.
+Only listed names count. A missing required name is reported separately, not sent to the model.
+A run passes when the reply includes every expected name and no extras except listed names in `allow`.
+Scoring calls `omp -p` per case and run. It tests selection from a list, not actual skill reads.
 """
-import argparse, concurrent.futures, fnmatch, hashlib, json, os, re, sqlite3, subprocess, sys, tempfile
+import argparse, concurrent.futures, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 HOME = Path.home()
 OMP = HOME / ".bun" / "bin" / "omp"
@@ -30,16 +29,16 @@ BRAIN_CONTEXT = Path(os.environ.get("BRAIN_CONTEXT") or HOME / ".brain" / "conte
 OMP_AGENT = HOME / ".omp" / "agent"
 STORES = ("omp", "dross", "brain", "claude")
 ROUTER_MODEL = "anthropic/claude-opus-5-5"
-# omp's prompts/skills/compress-description.md (omp v18.15), hashed into every cache key; a template change shows up as
-# "0 cached" in `skill-eval catalog omp` and needs this copy updated.
-OMP_COMPRESS_TEMPLATE = (
-    "Compress into one routing hint of at most 12 words: WHEN to use; WHEN NOT only if it prevents confusion. "
-    "Retain recognizable trigger words. Do not restate the skill name or market it. Output one line without bullets "
-    "or quotes.\n\nSkill: {{name}}\nDescription: {{description}}\n")
 ROUTER_TASK = (
     "You are the assistant in this session and have just received the user's message below. Before doing anything "
     "else, decide which of the skills listed above you would load for it. Reply with only a JSON object: "
     '{"skills": [<exact skill names>]}, an empty list when none applies.')
+
+
+class Catalog(NamedTuple):
+    text: str
+    visible: set[str]
+    hidden: frozenset[str] = frozenset()
 
 
 # ---- SKILL.md frontmatter -------------------------------------------------------------------------------------------
@@ -87,126 +86,81 @@ def truthy(value):
 
 # ---- stores ---------------------------------------------------------------------------------------------------------
 
-def config_lists(text, section, key):
-    """A `key:` list under a top-level `section:` of omp's config.yml."""
-    m = re.search(rf"^{section}:\n((?:[ \t]+.*\n?)*)", text, re.M)
-    if not m:
-        return []
-    km = re.search(rf"^[ \t]+{key}:\n((?:[ \t]+- .*\n?)*)", m.group(1), re.M)
-    return [re.sub(r"^[ \t]+- ", "", l).strip().strip("'\"") for l in km.group(1).splitlines()] if km else []
+# Use the same YAML and glob implementation as omp, including inline lists and brace patterns.
+OMP_FILTER = """
+const file = Bun.file(process.argv[1]);
+const cfg = await file.exists() ? Bun.YAML.parse(await file.text()) ?? {} : {};
+const { enabled = true, includeSkills = [], ignoredSkills = [], manualSkills = [] } = cfg.skills ?? {};
+const disabled = new Set(cfg.disabledExtensions);
+const matches = (patterns, name) => patterns.some(p => new Bun.Glob(p).match(name));
+const names = JSON.parse(await Bun.stdin.text()).filter(name =>
+  enabled && !disabled.has(`skill:${name}`) && !matches(ignoredSkills, name) &&
+  (!includeSkills.length || matches(includeSkills, name)));
+console.log(JSON.stringify(names.map(name => [name, matches(manualSkills, name)])));
+"""
 
 
-def config_value(text, section, key):
-    m = re.search(rf"^{section}:\n((?:[ \t]+.*\n?)*)", text, re.M)
-    km = m and re.search(rf"^[ \t]+{key}:[ \t]*(\S.*)$", m.group(1), re.M)
-    return km.group(1).strip() if km else None
-
-
-def omp_config():
-    return (OMP_AGENT / "config.yml").read_text()
+def hidden(skill):
+    return any(truthy(skill["fm"].get(key)) for key in ("hide", "disable-model-invocation", "disableModelInvocation"))
 
 
 def omp_skills():
-    cfg = omp_config()
-    include, ignored = config_lists(cfg, "skills", "includeSkills"), set(config_lists(cfg, "skills", "ignoredSkills"))
     seen = {}
     for root in (OMP_AGENT / "skills", HOME / ".agents" / "skills", OMP_AGENT / "managed-skills"):
         for p in sorted(root.glob("*/SKILL.md")) if root.is_dir() else []:
             s = read_skill(p)
-            if s["name"] in seen or s["name"] in ignored:
-                continue
-            if truthy(s["fm"].get("hide")) or truthy(s["fm"].get("disable-model-invocation")):
-                continue
-            seen[s["name"]] = s
-    return [s for n, s in seen.items() if not include or any(fnmatch.fnmatchcase(n, g) for g in include)]
+            seen.setdefault(s["name"], s)
+    return list(seen.values())
 
 
-def omp_preview(description):
-    """omp's fallback rendering (cnt): the whole text up to 100 chars, else its first sentence of 40+ chars, else a
-    word-boundary cut with an ellipsis."""
-    t = re.sub(r"\s+", " ", description).strip()
-    if len(t) <= 100:
-        return t
-    r = t[:99]
-    s = re.match(r"^.*?[.!?](?=\s|$)", r)
-    if s and len(s.group(0)) >= 40:
-        return s.group(0)
-    cut = r.rfind(" ")
-    return (r[:cut].rstrip() if cut >= 40 else r) + "\u2026"
-
-
-def omp_key(name, description):
-    return hashlib.sha256(f"{OMP_COMPRESS_TEMPLATE}\0{name}\0{description}".encode()).hexdigest()
-
-
-def omp_compress(name, description, smol):
-    """What omp's smol model makes of a description it has not compressed yet, with omp's acceptance rule (one line,
-    <=160 chars, <=12 words); None when omp would keep the preview."""
-    prompt = OMP_COMPRESS_TEMPLATE.replace("{{name}}", name).replace("{{description}}", description)
-    out = model_call(smol, " ", prompt, thinking="off").strip()
-    if not out or "\n" in out or len(out) > 160 or len(out.split()) > 12:
-        return None
-    return out
-
-
-def omp_render(skills, compress=True):
-    """(name, shown description, how) for each skill, as omp's system prompt lists them."""
-    db = OMP_AGENT / "skill-descriptions.db"
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True) if db.exists() else None
-    smol = config_value(omp_config(), "modelRoles", "smol") or "smol"
-    smol_model = smol.rsplit(":", 1)[0] if smol.count(":") else smol
-    rows = []
-    for s in skills:
-        key = omp_key(s["name"], s["description"])
-        hit = con and con.execute("select description from skill_descriptions where key = ?", (key,)).fetchone()
-        failed = con and con.execute("select description from skill_descriptions where key = ?", (f"{key}:{smol_model}",)).fetchone()
-        if hit:
-            rows.append((s["name"], hit[0], "compressed"))
-        elif failed:
-            rows.append((s["name"], failed[0], "preview: compression unusable"))
-        elif compress:
-            fresh = omp_compress(s["name"], s["description"], smol_model)
-            rows.append((s["name"], fresh, "compressed now") if fresh else (s["name"], omp_preview(s["description"]), "preview: compression unusable"))
+def omp_catalog(skills):
+    # Filter after applying proposals: replacing a listed skill can hide it, and a draft
+    # outside includeSkills would not become available merely by installing it.
+    out = subprocess.run(["bun", "-e", OMP_FILTER, OMP_AGENT / "config.yml"],
+                         input=json.dumps([s["name"] for s in skills]), check=True, capture_output=True, text=True)
+    manual = dict(json.loads(out.stdout))
+    listed, direct = {}, set()
+    for skill in skills:
+        name = skill["name"]
+        if name not in manual:
+            if skill.get("proposed"):
+                print(f"  omp: config excludes {name}; skill://{name} would not load", file=sys.stderr)
+            continue
+        if hidden(skill) or manual[name]:
+            direct.add(name)
         else:
-            rows.append((s["name"], omp_preview(s["description"]), "preview: not compressed yet"))
-    return rows
-
-
-def omp_catalog(skills, compress=True):
-    rows = omp_render(sorted(skills, key=lambda s: s["name"]), compress)
-    text = "# Skills & Rules\nMatching skill \u2192 MUST read `skill://<name>` first.\n<skills>\n" + "".join(
-        f"- {n}: {d}\n" for n, d, _ in rows) + "</skills>"
-    return text, rows
+            listed[name] = skill["description"]
+    text = ""
+    if listed:
+        text = "# Skills & Rules\nMatching skill → MUST read skill://<name> first.\n<skills>\n" + "".join(
+            f"- {name}: {listed[name]}\n" for name in sorted(listed)) + "</skills>"
+    return Catalog(text, set(listed), frozenset(direct))
 
 
 def dross_rows():
-    sql = ("select coalesce(json_agg(json_build_object('name',name,'description',description,'content',content) "
+    sql = ("select coalesce(json_agg(json_build_object('name',name,'description',description) "
            "order by name),'[]') from agent_skills where source='user'")
     out = subprocess.run(["docker", "exec", "dross-postgres-1", "psql", "-U", "dross", "-d", "dross", "-At", "-c", sql],
                          check=True, capture_output=True, text=True).stdout
-    return [{"name": r["name"], "description": r["description"], "content": r["content"]} for r in json.loads(out)]
+    return json.loads(out)
 
 
 DROSS_RENDER = """
-import { formatSkillsCatalogInstruction, mergeBuiltinSkills } from "%s/packages/core/src/agent-skill.ts";
+import { formatSkillsCatalogInstruction, mergeBuiltinSkills, skillCatalogLine } from "%s/packages/core/src/agent-skill.ts";
 import { BUILTIN_AGENT_SKILLS } from "%s/packages/adapters/src/builtin-skills.ts";
 const rows = JSON.parse(await Bun.stdin.text());
 const skills = mergeBuiltinSkills(BUILTIN_AGENT_SKILLS, rows);
-console.log(JSON.stringify({ names: skills.map(s => s.name), text: formatSkillsCatalogInstruction(skills) ?? "" }));
+const text = formatSkillsCatalogInstruction(skills) ?? "";
+const visible = skills.filter(s => text.includes("\\n" + skillCatalogLine(s) + "\\n")).map(s => s.name);
+console.log(JSON.stringify({ text, visible }));
 """
 
 
 def dross_catalog(rows):
-    with tempfile.NamedTemporaryFile("w", suffix=".ts", delete=False) as f:
-        f.write(DROSS_RENDER % (DROSS, DROSS))
-    try:
-        out = subprocess.run([str(HOME / ".bun" / "bin" / "bun"), "run", f.name], input=json.dumps(rows),
-                             check=True, capture_output=True, text=True).stdout
-    finally:
-        os.unlink(f.name)
+    out = subprocess.run([str(HOME / ".bun" / "bin" / "bun"), "-e", DROSS_RENDER % (DROSS, DROSS)],
+                         input=json.dumps(rows), check=True, capture_output=True, text=True).stdout
     d = json.loads(out)
-    by = {r["name"]: r["description"] for r in rows}
-    return d["text"], [(n, by.get(n, ""), "") for n in d["names"]]
+    return Catalog(d["text"], set(d["visible"]))
 
 
 def brain_skills():
@@ -220,6 +174,7 @@ def brain_skills():
             s["path"] = f"{prefix}/{p.parent.name}"
             s["kind"] = kind.group(1).strip("'\"") if kind else ("style" if prefix == "styles" else "skill")
             s["default"] = bool(default)
+            s["design"] = (p.parent / "DESIGN.md").is_file()
             out.append(s)
     return out
 
@@ -231,33 +186,33 @@ def first_sentence(text):
 
 def brain_catalog(skills):
     """nbrain's skillsInstructions (src/skills/mcp.ts): one line per entry until ~1,500 chars, then names only."""
-    text, rest, rows = ("\n\nSkills and styles: before work one covers, load it with skill_get (or resources/read of its "
-                        "skill:// URI) and follow it; 1-3 per task."), [], []
+    text = ("\n\nSkills and styles: before work one covers, load it with skill_get (or resources/read of its "
+            "skill:// URI) and follow it; 1-3 per task.")
+    rest = []
     for s in skills:
-        label = f"{s['path']} ({s['kind']}{', the default when no ' + s['kind'] + ' is named' if s['default'] else ''})"
+        kind = s["kind"]
+        details = kind + (", design system" if s["design"] else "")
+        if s["default"]:
+            details += f", the default when no {kind} is named"
+        label = f"{s['path']} ({details})"
         line = f"\n- {label}: {first_sentence(s['description'])}"
-        rows.append((s["path"], first_sentence(s["description"]), ""))
         if rest or len(text) + len(line) > 1500:
             rest.append(s["path"])
         else:
             text += line
     if rest:
         text += "\n- Also: " + ", ".join(rest)
-    return text.strip() + "\nSkill names are the paths before the parentheses.", rows
+    return Catalog(text.strip() if skills else "", {s["path"] for s in skills})
 
 
 def claude_skills():
-    out = []
-    for p in sorted((HOME / ".claude" / "skills").glob("*/SKILL.md")):
-        s = read_skill(p)
-        if not truthy(s["fm"].get("disable-model-invocation")) and not truthy(s["fm"].get("hide")):
-            out.append(s)
-    return out
+    return [read_skill(p) for p in sorted((HOME / ".claude" / "skills").glob("*/SKILL.md"))]
 
 
 def claude_catalog(skills):
-    rows = [(s["name"], re.sub(r"\s+", " ", s["description"]).strip()[:1536], "") for s in skills]
-    return "<available_skills>\n" + "".join(f"- {n}: {d}\n" for n, d, _ in rows) + "</available_skills>", rows
+    listed = {s["name"]: re.sub(r"\s+", " ", s["description"]).strip()[:1536] for s in skills if not hidden(s)}
+    text = "<available_skills>\n" + "".join(f"- {n}: {d}\n" for n, d in sorted(listed.items())) + "</available_skills>"
+    return Catalog(text, set(listed))
 
 
 def apply_changes(store, skills, proposals, drops):
@@ -265,23 +220,24 @@ def apply_changes(store, skills, proposals, drops):
     key = "path" if store == "brain" else "name"
     skills = [s for s in skills if s[key] not in drops]
     for path in proposals:
-        text = Path(path).read_text()
         p = read_skill(path)
-        if store == "dross":
-            p = {"name": p["name"], "description": p["description"], "content": text}
+        if store == "omp":
+            p["proposed"] = True
         if store == "brain":
             old = next((s for s in skills if s["name"] == p["name"]), None)
             p.update(path=old["path"] if old else f"skills/{p['name']}", kind=old["kind"] if old else "skill",
-                     default=old["default"] if old else False)
+                     default=old["default"] if old else False, design=old["design"] if old else (Path(path).parent / "DESIGN.md").is_file())
         at = next((i for i, s in enumerate(skills) if s[key] == p[key]), None)
-        skills = skills[:at] + [p] + skills[at + 1:] if at is not None else skills + [p]
+        if at is None:
+            skills.append(p)
+        else:
+            skills[at] = p
     return skills
 
 
-def catalog(store, proposals=(), drops=(), compress=True):
-    """(system-prompt text, [(name, shown description, note)]) for one store."""
+def catalog(store, proposals=(), drops=()):
     if store == "omp":
-        return omp_catalog(apply_changes(store, omp_skills(), proposals, drops), compress)
+        return omp_catalog(apply_changes(store, omp_skills(), proposals, drops))
     if store == "dross":
         return dross_catalog(apply_changes(store, dross_rows(), proposals, drops))
     if store == "brain":
@@ -293,9 +249,14 @@ def catalog(store, proposals=(), drops=(), compress=True):
 
 # ---- routing --------------------------------------------------------------------------------------------------------
 
+ROUTE_SCHEMA = json.dumps({"type": "object", "required": ["skills"], "additionalProperties": False,
+                          "properties": {"skills": {"type": "array", "items": {"type": "string"}}}})
+
+
 def model_call(model, system, user, thinking):
     cmd = [str(OMP), "-p", "--no-session", "--no-title", "--no-tools", "--no-skills", "--no-context-files",
-           "--no-rules", "--no-extensions", "--no-lsp", "--thinking", thinking, "--model", model, "--system-prompt", system, user]
+           "--no-rules", "--no-extensions", "--no-lsp", "--thinking", thinking, "--model", model,
+           "--system-prompt", system, "--output-schema", ROUTE_SCHEMA, user]
     r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, cwd=tempfile.gettempdir(), timeout=180)
     if r.returncode != 0:
         raise RuntimeError(f"omp -p failed ({r.returncode}): {r.stderr.strip()[-400:]}")
@@ -305,10 +266,14 @@ def model_call(model, system, user, thinking):
 def route(model, catalog_text, request):
     # Opus 5.5 cannot turn thinking off: omp 19.4.9 sends effort low for both "off" and "low", so ask for what is sent.
     out = model_call(model, f"{catalog_text}\n\n{ROUTER_TASK}", request, thinking="low")
-    m = re.search(r"\{.*\}", out, re.S)
-    if not m:
-        raise RuntimeError(f"router reply is not JSON: {out.strip()[:200]}")
-    return sorted(set(json.loads(m.group(0)).get("skills", [])))
+    try:
+        reply = json.loads(out)
+    except json.JSONDecodeError as e:
+        raise RuntimeError("router reply is not JSON") from e
+    picks = reply.get("skills") if isinstance(reply, dict) else None
+    if not isinstance(picks, list) or not all(isinstance(name, str) for name in picks):
+        raise RuntimeError("expected a router reply with a 'skills' list of names")
+    return sorted(set(picks))
 
 
 def load_cases(path, stores):
@@ -316,27 +281,31 @@ def load_cases(path, stores):
     return [c for c in cases if c["store"] in stores]
 
 
-def score(model, store, catalog_text, names, cases, runs, pool):
-    """Per case: the loaded set of each run and how many runs passed."""
-    known = set(names)
+def score(model, store, listing, cases, runs, pool):
+    jobs = []
     for c in cases:
-        unknown = (set(c["expect"]) | set(c.get("allow", []))) - known
-        if unknown:
-            print(f"  note {c['id']}: {', '.join(sorted(unknown))} not in the {store} catalog", file=sys.stderr)
-    jobs = {(c["id"], i): pool.submit(route, model, catalog_text, c["request"]) for c in cases for i in range(runs)}
+        want = set(c["expect"])
+        unavailable = want - listing.visible
+        allowed = want | set(c.get("allow", []))
+        for name in sorted(allowed - listing.visible):
+            status = "hidden" if name in listing.hidden else "absent"
+            effect = "unavailable, no call" if name in want else "ignored in allow"
+            print(f"  {store} {c['id']}: {name} {status} ({effect})", file=sys.stderr)
+        pending = [] if unavailable else [pool.submit(route, model, listing.text, c["request"]) for _ in range(runs)]
+        jobs.append((c, want, allowed & listing.visible, pending))
     results = []
-    for c in cases:
-        picks = [jobs[(c["id"], i)].result() for i in range(runs)]
-        want, ok_extra = set(c["expect"]), set(c["expect"]) | set(c.get("allow", []))
-        passed = sum(1 for p in picks if want <= set(p) and set(p) <= ok_extra)
-        results.append({"id": c["id"], "expect": sorted(want), "picks": picks, "passed": passed, "runs": runs,
-                        "request": c["request"]})
+    for c, want, allowed, pending in jobs:
+        picks = []
+        for job in pending:
+            try:
+                picks.append(job.result())
+            except (RuntimeError, subprocess.TimeoutExpired) as exc:
+                print(f"  {store} {c['id']}: failed trial: {exc}", file=sys.stderr)
+                picks.append(None)
+        passed = sum(p is not None and want <= set(p) <= allowed for p in picks)
+        results.append({"id": c["id"], "expect": sorted(want), "picks": picks, "passed": passed, "runs": len(picks),
+                        "unavailable": sorted(want - listing.visible), "request": c["request"]})
     return results
-
-
-def summary(results):
-    n = len(results)
-    return sum(r["passed"] / r["runs"] for r in results) / n if n else float("nan")
 
 
 def short(text, width=90):
@@ -345,7 +314,12 @@ def short(text, width=90):
 
 
 def report(store, label, results):
-    print(f"{store:<7} {label:<9} {summary(results) * 100:5.1f}%  ({len(results)} cases)")
+    unavailable = sum(bool(r["unavailable"]) for r in results)
+    errors = sum(r["picks"].count(None) for r in results)
+    # Keep the same denominator even when the proposal removes a required skill.
+    passed = sum(r["passed"] / r["runs"] for r in results if r["runs"])
+    rate = f"{passed / len(results):5.1%}" if results else "n/a"
+    print(f"{store:<7} {label:<9} {rate}  ({len(results)} cases, {unavailable} unavailable, {errors} failed calls)")
 
 
 def main():
@@ -361,6 +335,10 @@ def main():
     ap.add_argument("--drop", action="append", default=[], metavar="STORE:NAME")
     ap.add_argument("--json", metavar="PATH", help="write every case's picks here")
     a = ap.parse_args()
+    for change in a.propose + a.drop:
+        store, _, value = change.partition(":")
+        if store not in STORES or not value:
+            ap.error(f"expected STORE:VALUE, got {change!r}")
 
     def changes(store):
         pick = lambda items: [v.split(":", 1)[1] for v in items if v.split(":", 1)[0] == store]
@@ -368,14 +346,10 @@ def main():
 
     if a.command == "catalog":
         store = a.catalog_store or sys.exit("usage: skill-eval catalog <store>")
-        text, rows = catalog(store, *changes(store))
-        if store == "omp":
-            cached = sum(1 for *_, how in rows if how == "compressed")
-            print(f"[{cached} of {len(rows)} descriptions from omp's compression cache]", file=sys.stderr)
-            for n, _, how in rows:
-                if how != "compressed":
-                    print(f"[{n}: {how}]", file=sys.stderr)
-        print(text)
+        listing = catalog(store, *changes(store))
+        if listing.hidden:
+            print("Readable by name, not listed: " + ", ".join(sorted(listing.hidden)), file=sys.stderr)
+        print(listing.text)
         return
 
     stores = [s.strip() for s in a.store.split(",") if s.strip()]
@@ -390,24 +364,30 @@ def main():
             if not mine:
                 print(f"{store:<7} no cases")
                 continue
-            text, rows = catalog(store)
-            base = score(a.model, store, text, [r[0] for r in rows], mine, a.runs, pool)
+            current = catalog(store)
+            proposed = catalog(store, *changes(store)) if store in changed else None
+            if proposed and proposed.text == current.text:
+                print(f"{store:<7} catalog unchanged; no model calls")
+                continue
+            base = score(a.model, store, current, mine, a.runs, pool)
             report(store, "current", base)
             out[store] = {"current": base}
-            if store in changed:
-                ptext, prows = catalog(store, *changes(store))
-                new = score(a.model, store, ptext, [r[0] for r in prows], mine, a.runs, pool)
+            if proposed:
+                new = score(a.model, store, proposed, mine, a.runs, pool)
                 report(store, "proposed", new)
                 out[store]["proposed"] = new
                 for b, n in zip(base, new):
-                    if b["passed"] != n["passed"]:
+                    if not b["runs"] or not n["runs"]:
+                        if b["unavailable"] != n["unavailable"]:
+                            print(f"  {b['id']}: unavailable {b['unavailable']} -> {n['unavailable']}")
+                    elif b["passed"] != n["passed"]:
                         print(f"  {'better' if n['passed'] > b['passed'] else 'worse ':<6} {b['id']}: {b['passed']}/{b['runs']} -> "
                               f"{n['passed']}/{n['runs']}  expect {b['expect'] or '[]'}  now {n['picks'][0] or '[]'}  | {short(b['request'], 60)}")
             final = out[store].get("proposed", base)
             for r in final:
                 if r["passed"] < r["runs"]:
                     print(f"  miss {r['id']}: {r['passed']}/{r['runs']}  expect {r['expect'] or '[]'}  got "
-                          f"{' | '.join(','.join(p) or '[]' for p in r['picks'])}  | {short(r['request'], 60)}")
+                          f"{' | '.join('error' if p is None else ','.join(p) or '[]' for p in r['picks'])}  | {short(r['request'], 60)}")
     if a.json:
         Path(a.json).write_text(json.dumps(out, indent=1))
 
