@@ -1,19 +1,20 @@
 # Models (model, label, family, thinking) come from Dross Settings › Models; nstack owns the roles, notes and agent list.
+# Since 2026-12-11 GPT-6.3 Astra is the primary builder, as a trial Nate asked for; the opus agents stay available by name.
 
 [roles.author]
 title = "Default author"
 does = "implementation, cross-file refactoring, frontend, product writing, review and synthesis"
-agents = ["opus"]
+agents = ["astra", "opus"]
 
 [roles.systems]
 title = "Hard systems work"
 does = "complex debugging, concurrency, performance, invariants, security, large migrations, reverse engineering, computer and browser use; not anything visual, which goes to taste-critical work"
-agents = ["opus"]
+agents = ["astra"]
 
 [roles.taste]
 title = "Taste-critical work"
 does = "anything remotely visual (screens, layout, navigation, transitions, drawings, images, icons), including bugs and debugging in it, plus motion, audio, UX and product direction"
-agents = ["opus"]
+agents = ["astra"]
 
 [roles.implementer]
 title = "Medium and easy tasks"
@@ -66,7 +67,7 @@ model = "openai-codex/gpt-6.3-astra"
 label = "GPT-6.3 Astra (xhigh)"
 family = "openai"
 thinking = "xhigh"
-note = "only when Nate names Astra and the job is hard or open-ended"
+note = "hard, open-ended or high-stakes work that genuinely needs xhigh, or when Nate asks"
 
 [agents.sonnet]
 model = "anthropic/claude-sonnet-5-5"
