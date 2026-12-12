@@ -10,7 +10,7 @@ BANNED_SWIFT = {
     "caps-tracked": 'Text("Due next")\n    .textCase(.uppercase)\n    .tracking(1.5)\n',
     "eyebrow": 'Text("Tonight")\n    .font(.caption)\n    .textCase(.uppercase)\nText("Feeds")\n    .font(.largeTitle)\n',
     "heavy-pill": 'Text("Start").padding().background(Capsule().fill(Color.black))\n',
-    # The baby log's picked chips passed the first version of this rule through a theme colour (2026-12-09)
+    # A real app's picked chips passed the first version of this rule through a theme colour (2026-12-09)
     "heavy-pill#theme": 'Text("L").background(on ? Theme.ink : Theme.raised, in: .capsule)\n',
     "placeholder-data": 'Text("Sarah Chen")\n',
 }

@@ -37,11 +37,11 @@ for something Nate rejected in his own words (date it here) or a page that is ob
 ## Exceptions
 
 - `--allow <rule>` drops a rule for a whole project when Nate chose the look it bans. Cite the pick where you call it. Known: nategriffin.dev's drawing-sheet title block and figure labels are uppercase and tracked by design (his SITE direction, 2026-11-03), so its checks run with `--allow caps-tracked`.
-- `ui-check: allow <rule> <why>` in a code comment on the line or the line above drops one source hit that is not the banned pattern: a mock of the Dynamic Island (a black capsule), a dark toast such as the baby log's Undo, or a screen's main button such as Mach's.
+- `ui-check: allow <rule> <why>` in a code comment on the line or the line above drops one source hit that is not the banned pattern: a mock of the Dynamic Island (a black capsule), a dark toast (an Undo), or a screen's main button.
 
 ## Measured precision (2026-12-09)
 
-Source rules over the baby log, Viva, Term, Mach and the Dross phone app (React Native): 4 FAILs, all `heavy-pill`. The baby log's picked chips (a real heavy pill; the polish worker replaced it), its Undo toast and Mach's primary button (not the banned pattern, Nate ruled on 2026-12-09; the toast now carries an allow comment), and Viva's Dynamic Island mock (wrong; needs an allow comment). A first `timer-digits` FLAG was wrong 3 of 3 times (the call sites add `.monospacedDigit()` elsewhere) and was removed.
+Source rules over five of his apps, one of them React Native: 4 FAILs, all `heavy-pill`. One app's picked chips (a real heavy pill; the polish worker replaced it), its Undo toast and another app's primary button (not the banned pattern, Nate ruled on 2026-12-09; the toast now carries an allow comment), and a Dynamic Island mock (wrong). A first `timer-digits` FLAG was wrong 3 of 3 times (the call sites add `.monospacedDigit()` elsewhere) and was removed.
 
 ## Coverage
 
