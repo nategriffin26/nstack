@@ -49,11 +49,17 @@ def session_lines(sid: str, cwd: str, start: str, events: list) -> list[str]:
         if ev[0] == "user":
             msg = {"role": "user", "content": [{"type": "text", "text": ev[1]}]}
         else:
-            msg = {"role": "assistant", "content": ev[1], "model": "test-model",
+            calls = [dict(b, id=f"{n}-{i}") for i, b in enumerate(ev[1])]
+            msg = {"role": "assistant", "content": calls, "model": "test-model",
                    "usage": {"cost": {"total": ev[2]}}}
             if ev[3]:
                 msg["responseId"] = ev[3]
         lines.append({"type": "message", "timestamp": ts(n), "message": msg})
+        if ev[0] == "assistant":
+            for call in calls:
+                result = {"role": "toolResult", "toolName": call["name"], "toolCallId": call["id"],
+                          "isError": call.get("failed", False)}
+                lines.append({"type": "message", "timestamp": ts(n), "message": result})
     return [json.dumps(x) for x in lines]
 
 
@@ -154,6 +160,58 @@ class Audit(AuditCase):
         self.assertEqual(self.summary_row(p.stdout, "Read nstack after the first edit"), ["0"])
         self.assertEqual(self.summary_row(p.stdout, "Owner runs that edited outside their run folder"), ["2"])
         self.assertEqual(self.summary_row(p.stdout, "Owner runs that read nstack before that edit"), ["1"])
+
+    def test_change_log_beside_an_agent_is_not_a_second_agent(self):
+        self.add_session("root", [user("build")])
+        folder = os.path.join(self.home, ".omp", "agent", "sessions", "-work-project", "root")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "changes.jsonl"), "w") as log:
+            log.write(json.dumps({"type": "change", "agent": "Main"}) + "\n")
+        self.add_session("builder", [assistant([edit_file()])], project="-work-project/root")
+        p = self.run_audit()
+        self.assertEqual(self.summary_row(p.stdout, "Subagents spawned"), ["1"])
+
+    def test_title_generation_cost_does_not_disappear_from_the_total(self):
+        self.add_session("root", [user("build"), assistant([], 1.0)])
+        path = os.path.join(self.home, ".omp", "agent", "sessions", "-work-project", "root.jsonl")
+        with open(path, "a") as log:
+            log.write(json.dumps({"type": "model_usage", "id": "title", "purpose": "title-fork",
+                                  "usage": {"cost": {"total": 0.75}}}) + "\n")
+        out = os.path.join(self.tmp.name, "out")
+        self.assertEqual(self.run_audit("--out", out).returncode, 0)
+        with open(os.path.join(out, "sessions.jsonl")) as f:
+            self.assertEqual(json.loads(f.readline())["total_cost_dedup"], 1.75)
+
+    def test_a_missing_catalog_price_is_not_reported_as_free(self):
+        self.add_session("root", [user("build")])
+        path = os.path.join(self.home, ".omp", "agent", "sessions", "-work-project", "root.jsonl")
+        with open(path, "a") as log:
+            log.write(json.dumps({"type": "model_usage", "model": "example", "id": "title",
+                                  "usage": {"input": 17, "output": 3, "cost": {"total": 0}}}) + "\n")
+        self.assertEqual(self.summary_row(self.run_audit().stdout, "Tokens at zero or unknown price"), ["example: 20"])
+
+    def test_bridge_notifications_do_not_become_user_corrections(self):
+        self.add_session("task", [user("build"), assistant([edit_file()]),
+                                  user("[agent-bridge] From agent build"), user("keep the red one")])
+        out = os.path.join(self.tmp.name, "out")
+        p = self.run_audit("--out", out)
+        self.assertEqual(self.summary_row(p.stdout, "Follow-up messages"), ["1"])
+        self.assertEqual(self.summary_row(p.stdout, "Bridge messages"), ["1"])
+        with open(os.path.join(out, "corrections.md")) as f:
+            self.assertEqual([l.strip() for l in f if l.startswith(">")], ["> keep the red one"])
+
+    def test_missed_skill_and_rejected_edit_do_not_change_first_edit_order(self):
+        self.add_session("miss", [user("build"), assistant([dict(read_nstack(), failed=True)]),
+                                  assistant([edit_file()])])
+        self.add_session("retry", [user("build"), assistant([dict(edit_file(), failed=True)]),
+                                   assistant([read_nstack()]), assistant([edit_file()])])
+        self.add_session("notes", [user("build"), assistant([edit_file("local://scratch")])])
+        self.add_session("ref", [user("build"), assistant([dict(read_nstack(), arguments={
+            "path": "skill://nstack/references/pill-buttons.md"})]), assistant([edit_file()])])
+        p = self.run_audit()
+        self.assertEqual(self.summary_row(p.stdout, "Edited a file"), ["3"])
+        self.assertEqual(self.summary_row(p.stdout, "Read nstack before the first edit"), ["1"])
+        self.assertEqual(self.summary_row(p.stdout, "Never read nstack"), ["2"])
 
     def test_rerun_does_not_replace_the_earlier_run(self):
         """Bug: a rerun replaces the earlier run."""

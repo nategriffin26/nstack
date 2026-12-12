@@ -20,10 +20,9 @@ Usage:
   --out DIR       run directory (default as above)
   --digests       also write the per-session digests into <out>/md/ (about 14 MB)
 
-Two limits of the logs. The log does not record who wrote a session's first prompt, so a session Nate typed
-and one Dross briefed look the same; the only mark is the working directory of Dross's owner runs
-(~/.dross/core/owners/), which the follow-up rows leave out. Author subagents load the nstack skill without a
-`read` call, so reading the skill is measured for root sessions only.
+User turns can include worker briefs. Bridge notifications are not user turns. Only successful read,
+write and edit calls establish skill and edit order; shell commands and autoloads do not. Subagent reads
+are included in skill totals but not in the root's first-edit comparison.
 Sessions about nstack itself are included.
 Credentials pasted into a user message are masked in the output and remain in omp's own session logs.
 """
@@ -42,15 +41,17 @@ WS = re.compile(r"\n{3,}")
 KEY_PREFIXED = re.compile(r"(?:sk-|ghp_|gho_|github_pat_|xoxb-|xoxp-|AKIA|AIza)[A-Za-z0-9_\-]{8,}")
 KEY_NAMED = re.compile(r"(\b\w*(?:key|token|secret|password)\b\s*[=:]\s*)\S+", re.I)
 LONG_RUN = re.compile(r"[A-Za-z0-9_\-+/=]{32,}")
-# omp's `write` also carries tool calls (xd://), messages to agents, process control, replies and settings.
-NOT_A_FILE = re.compile(r"(?:xd|agent|proc|out|cfg)://")
+# These destinations are messages, settings or scratch space, not project files.
+NOT_A_FILE = re.compile(r"(?:xd|agent|proc|out|cfg|local)://")
+SKILL = re.compile(r"(?:skill://|(?:.*/)?skills/)([\w-]+)/SKILL\.md(?::raw)?|skill://([\w-]+)(?::raw)?")
 
 
 def own_report(cwd, paths):
     """Whether every path is inside an owner run's own folder: its report, question and DONE.txt, not an edit."""
     if not paths or not (cwd or "").startswith(OWNERS):
         return False
-    return all(os.path.normpath(os.path.join(cwd, os.path.expanduser(p))).startswith(cwd) for p in paths.split(","))
+    return all(os.path.commonpath([cwd, os.path.abspath(os.path.join(cwd, os.path.expanduser(p)))]) == cwd
+               for p in paths.split(","))
 
 
 def iso(s):
@@ -90,12 +91,21 @@ def text_of(content):
 
 
 def parse(path):
-    """One jsonl -> raw facts. Skips toolResult bodies (prefilter) for speed."""
+    """One jsonl -> facts. Compare successful calls in request order, even when results arrive out of order."""
     s = {"path": path, "id": None, "cwd": None, "parent": None, "title": None, "start": None, "end": None,
          "models": Counter(), "cost": 0.0, "aux_cost": 0.0, "tin": 0, "tout": 0, "tcr": 0, "tcw": 0,
          "tools": Counter(), "skills": Counter(), "writes": [], "tasks": [], "asks": 0, "todo_ops": 0,
          "compactions": 0, "events": [], "turn": 0, "first_edit": None, "first_task": None, "mkeys": [],
-         "calls": 0, "first_nstack_read": None}
+         "calls": 0, "first_nstack_read": None, "bridge": 0}
+
+    def usage(key, message):
+        u = message.get("usage") or {}
+        cost = (u.get("cost") or {}).get("total") or 0
+        zero = 0 if cost else sum(u.get(k) or 0 for k in ("input", "output", "cacheRead", "cacheWrite"))
+        s["mkeys"].append((key, cost, message.get("model") or "unknown", zero))
+        return cost
+
+    pending = {}
     try:
         fh = open(path, errors="replace")
     except OSError:
@@ -103,7 +113,7 @@ def parse(path):
     with fh:
         for line in fh:
             head = line[:260]
-            if '"toolResult"' in head:
+            if '"toolResult"' in head and not pending:
                 continue
             try:
                 d = json.loads(line)
@@ -122,20 +132,34 @@ def parse(path):
             elif t == "compaction":
                 s["compactions"] += 1
             elif t == "model_usage":
-                s["aux_cost"] += ((d.get("usage") or {}).get("cost") or {}).get("total", 0) or 0
+                s["aux_cost"] += usage((d.get("id"), ts), d)
             elif t == "message":
                 m = d.get("message") or {}
                 role = m.get("role")
-                if role == "user":
+                if role == "toolResult":
+                    op = pending.pop(m.get("toolCallId"), None)
+                    if not op or m.get("isError"):
+                        continue
+                    field, value, mark = op
+                    if field == "first_edit":
+                        s["writes"].append(value)
+                    else:
+                        s["skills"][value] += 1
+                        if value != "nstack":
+                            continue
+                    if s[field] is None or mark["call"] < s[field]["call"]:
+                        s[field] = mark
+                elif role == "user":
                     txt = REMINDER.sub("", text_of(m.get("content"))).strip()
-                    if txt:
+                    if txt.startswith("[agent-bridge]"):
+                        s["bridge"] += 1
+                    elif txt:
                         s["events"].append(("user", ts, txt))
                         s["turn"] += 1
                 elif role == "assistant":
                     u = m.get("usage") or {}
-                    c = (u.get("cost") or {}).get("total", 0) or 0
+                    c = usage(m.get("responseId") or (d.get("id"), ts), m)
                     s["cost"] += c
-                    s["mkeys"].append((str(m.get("responseId") or (d.get("id"), ts)), c))
                     s["tin"] += u.get("input", 0) or 0; s["tout"] += u.get("output", 0) or 0
                     s["tcr"] += u.get("cacheRead", 0) or 0; s["tcw"] += u.get("cacheWrite", 0) or 0
                     if m.get("model"):
@@ -151,23 +175,20 @@ def parse(path):
                             s["tools"][name] += 1
                             s["calls"] += 1
                             calls.append(name)
+                            if name in ("read", "write", "edit") and not b.get("id"):
+                                continue  # No way to match a result to this call.
                             if name == "read":
-                                p = str(a.get("path", ""))
-                                mm = re.match(r"skill://([^/:\s]+)", p)
-                                if mm:
-                                    s["skills"][mm.group(1)] += 1
-                                    if mm.group(1) == "nstack" and s["first_nstack_read"] is None:
-                                        s["first_nstack_read"] = {"ts": ts, "turn": s["turn"], "call": s["calls"]}
-                            elif name in ("write", "edit") and not NOT_A_FILE.match(str(a.get("path") or "")):
-                                p = a.get("path") or ""
-                                if not p and name == "edit":
-                                    mm = re.findall(r"\[([^\]#]+)#[0-9A-F]{4}\]", str(a.get("input", "")))
-                                    p = ",".join(mm)
-                                if not own_report(s["cwd"], p):
-                                    s["writes"].append(p)
-                                    if s["first_edit"] is None:
-                                        s["first_edit"] = {"ts": ts, "turn": s["turn"],
-                                                           "cost_before": round(s["cost"], 2), "call": s["calls"]}
+                                match = SKILL.fullmatch(str(a.get("path", "")))
+                                if match:
+                                    pending[b["id"]] = ("first_nstack_read", match[1] or match[2],
+                                                        {"ts": ts, "turn": s["turn"], "call": s["calls"]})
+                            elif name in ("write", "edit"):
+                                targets = [a["path"]] if a.get("path") else re.findall(
+                                    r"\[([^\]#]+)#[0-9A-F]{4}\]", str(a.get("input", "")))
+                                p = ",".join(x for x in targets if not NOT_A_FILE.match(x))
+                                if p and not own_report(s["cwd"], p):
+                                    pending[b["id"]] = ("first_edit", p, {"ts": ts, "turn": s["turn"],
+                                                        "cost_before": round(s["cost"], 2), "call": s["calls"]})
                             elif name == "task":
                                 for tk in a.get("tasks") or []:
                                     spec = {"agent": tk.get("agent") or "task", "name": tk.get("name"),
@@ -210,7 +231,8 @@ def nstack_read(r):
 def summarize(item, digests):
     src, proj, f = item
     r = parse(f)
-    subs = [parse(x) for x in subfiles(f)]
+    # Change logs live beside the agents, but only session files have a session header.
+    subs = [s for x in subfiles(f) if (s := parse(x))["id"]]
     sub_cost = sum(x["cost"] + x["aux_cost"] for x in subs)
     sub_agents = Counter()
     for x in subs:
@@ -224,6 +246,7 @@ def summarize(item, digests):
         "minutes": round((en - st).total_seconds() / 60, 1) if st and en else None,
         "user_turns": len(users),
         "first_prompt_chars": len(users[0][2]) if users else 0,
+        "bridge_messages": r["bridge"],
         "root_cost": round(r["cost"] + r["aux_cost"], 4), "sub_cost": round(sub_cost, 4),
         "total_cost": round(r["cost"] + r["aux_cost"] + sub_cost, 4),
         "tokens_out": r["tout"] + sum(x["tout"] for x in subs),
@@ -342,9 +365,12 @@ def summary_table(recs, splits):
     def column(rs):
         edited = [r for r in rs if r["writes"] > 0]
         root_edit = [r for r in edited if r["first_edit"] is not None]
-        human = [r for r in root_edit if not r["owner_run"]]
+        ordinary = [r for r in edited if not r["owner_run"]]
         owner = [r for r in root_edit if r["owner_run"]]
-        follow = [max(r["user_turns"] - 1, 0) for r in human]
+        follow = [max(r["user_turns"] - 1, 0) for r in ordinary]
+        unpriced = Counter()
+        for r in rs:
+            unpriced.update(r["unpriced_tokens"])
         return {
             "Root sessions": len(rs),
             "Edited a file": len(edited),
@@ -358,8 +384,10 @@ def summary_table(recs, splits):
             "Subagents spawned": sum(r["n_subagents"] for r in rs),
             "Compacted at least once": sum(r["compactions"] > 0 for r in edited),
             "Follow-up messages": sum(follow),
+            "Bridge messages": sum(r["bridge_messages"] for r in ordinary),
             "Sessions with 3 or more follow-ups": sum(n >= 3 for n in follow),
-            "Cost at list price": "${:,.0f}".format(sum(r["total_cost_dedup"] for r in rs)),
+            "Recorded list prices": "${:,.0f}".format(sum(r["total_cost_dedup"] for r in rs)),
+            "Tokens at zero or unknown price": "; ".join(f"{m}: {n:,}" for m, n in unpriced.most_common()) or "0",
         }
 
     cols = [column(p) for p in periods]
@@ -369,11 +397,11 @@ def summary_table(recs, splits):
 
 
 LIMITS = (
-    "The log does not record who wrote a session's first prompt, so a session Nate typed and one Dross briefed look "
-    "the same; the follow-up rows leave out only Dross's owner runs (working directory under ~/.dross/core/owners/) "
-    "and undercount corrections to work Dross briefed. "
-    "Author subagents load the nstack skill without a `read` call, so reading the skill is measured for root "
-    "sessions that edited a file themselves. "
+    "Follow-ups exclude owner runs and bridge notices. Dross can forward corrections over the bridge; "
+    "read the originals before inferring user intent. Recorded prices are not a bill. "
+    "The first-edit rows cover roots that edited files themselves. They compare successful "
+    "write/edit calls with direct reads of the whole skill, in call order. Shell commands, partial reads and "
+    "automatic skill loads are not counted. "
     "What an owner run writes inside its own run folder (its report, a question, DONE.txt) is not an edit. "
     "Credentials pasted into a message are masked in the output and remain in omp's own session logs."
 )
@@ -419,12 +447,15 @@ def main():
     seen = set()
     for rec in sorted(recs, key=lambda r: r["start"] or ""):
         parts = {}
+        rec["unpriced_tokens"] = Counter()
         for part in ("root", "sub"):
             total = 0.0
-            for k, c in rec.pop(f"_mk_{part}"):
+            for k, c, model, zero in rec.pop(f"_mk_{part}"):
                 if k not in seen:
                     seen.add(k)
                     total += c
+                    if zero:
+                        rec["unpriced_tokens"][model] += zero
             parts[part] = total
         rec["root_cost_dedup"] = round(parts["root"], 4)
         rec["sub_cost_dedup"] = round(parts["sub"], 4)
