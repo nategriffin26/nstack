@@ -1,6 +1,5 @@
 /**
- * nstack-guard: Nate's few nstack rules that prose did not hold in the v3 rewrite (50 h, 79 agents), enforced
- * where they fire instead of restated in the skills:
+ * Nonblocking reminders at the point where the work can still change:
  *
  * - a review closes at its verdict: the lead writing to a critic that has already reported gets a note (fixes are
  *   not re-reviewed); a critic is an agent whose name says so (critic, review, verdict);
@@ -206,8 +205,8 @@ export default function nstackGuard(pi: ExtensionAPI): void {
 
 			if (event.toolName === "ask" && !sub && running.length > 0) {
 				return note(
-					`${running.length} agent(s) were running while this question waited on Nate. Next time put the question in your reply ` +
-						"with your recommended default and the time after which you take it, and keep dispatching; only a one-way door or a taste pick waits for him.",
+					`${running.length} agent(s) were running while this question waited on Nate. Send the question and your ` +
+						"recommendation without blocking independent work. A deadline you invent is not his approval.",
 				);
 			}
 
@@ -243,7 +242,7 @@ export default function nstackGuard(pi: ExtensionAPI): void {
 		try {
 			return {
 				context: [
-					"nstack: resume from the ledger (local/nstack/<slug>.md) and re-read skill://nstack before the next step; do not redo what the ledger records.",
+					"nstack: re-read skill://nstack. If there is a ledger (local/nstack/<slug>.md), resume from it rather than repeating finished work.",
 				],
 			};
 		} catch {
