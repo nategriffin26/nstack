@@ -303,7 +303,7 @@ def stale_agents(r):
 def backup(r):
     """Copy every path an install may replace. The first backup is the baseline uninstall restores."""
     targets = ([p for p, _ in links()] + list(SKILLS.glob("nstack*")) + [AGENT_DIR / f"{n}.md" for n in r["agents"]]
-               + [RULES, OMP_AGENTS])
+               + stale_agents(r) + [RULES, OMP_AGENTS])
     BACKUPS.mkdir(parents=True, exist_ok=True)
     first = not (BASELINE / "manifest.json").exists()
     dest = BASELINE if first else Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=BACKUPS))
@@ -570,7 +570,7 @@ def check():
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="verify the installed state; exit 1 on any problem")
     mode.add_argument("--uninstall", action="store_true", help="remove nstack and restore what the first install replaced")
