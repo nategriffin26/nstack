@@ -40,7 +40,7 @@ Everything else the script finds is a FLAG for judgment, and text that explains 
 
 1. **References.** Start from Nate's exemplar, the app's own theme or his saved styles (`skill_get` for `styles/apple-ios`, `styles/grok-bot` or `styles/stripe-press`). Measure a named visual reference with `skill://extract-taste`. Study galleries for technique, not dependencies.
 
-2. **Build in the app's own system.** SwiftUI: platform primitives and the app's theme (Dynamic Type, SF Symbols, system materials). Web: the project's existing CSS. Pill and capsule buttons follow `skill://nstack` › `references/pill-buttons.md` (Nate: "use this for pills going forward", 2026-11-27). Craft detail lives in `references/vendor/` (below); read the part you are touching.
+2. **Build in the app's own system.** SwiftUI: platform primitives and the app's theme (Dynamic Type, SF Symbols, system materials). Web: the project's existing CSS. Pill and capsule buttons follow `skill://nstack` › `references/pill-buttons.md` (Nate: "use this for pills going forward", 2026-11-27). Dimmed text and icons over dark, tinted or coloured fills blend additively, not by opacity, per `references/plus-lighter.md` (Emil Kowalski's post, https://x.com/emilkowalski/status/2132510977698783668; Nate: "I like this let's do this going forward wherever appropriate", 2026-12-14). Craft detail lives in `references/vendor/` (below); read the part you are touching.
 
 3. **Self-explaining test.** For each piece of text, ask whether the screen needs it to be understood. If a sentence explains how to use the interface (what a control does, "Tap … to", where something will appear, an empty state's instructions), fix the design instead (affordance, placement, grouping, state, motion) and delete the sentence. Labels, data, errors that say what to do next, and the person's own content stay.
 
@@ -66,5 +66,6 @@ One verdict about a string doesn't settle a layout. Check whether the fix pushes
 
 ## References
 - `references/checker.md`: every rule, what it reads, and why it exists. Read when a rule fires or before adding one.
+- `references/plus-lighter.md`: when additive text fits and how to write it in CSS, SwiftUI and React Native. Read before dimming text or icons over a fill.
 - `references/vendor/`: Emil Kowalski's polish skills, Make Interfaces Feel Better, Vercel's web interface guidelines, unedited, with licences and commits in `UPSTREAM.md`. Read the file for the step you are on.
 - `scripts/ui_check.py`, `scripts/ui_check_test.py`: the checker and the bans it must catch and the plain UI it must pass.
