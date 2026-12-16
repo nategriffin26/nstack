@@ -45,7 +45,3 @@ One file, one command from the table; read the output. Skip speaker naming when 
 - firecrawl-local's PDF parser garbles the same way and refuses PDFs over 32 MB; `web read` no longer sends PDFs to it.
 - Vision-language OCR models (GLM-OCR, PaddleOCR-VL) looped on some pages and were 30–100× slower with no accuracy gain on documents.
 - First runs download models: Parakeet and Nemotron to `~/Library/Application Support/FluidAudio`, Marker and Indra into uv's cache. Expect a minute once.
-
-## Provenance
-- Benchmarks and method: `~/Projects/nstack/local/research/tool-scan-2026-12/` (SYNTHESIS.md, bench/speech, bench/pdf, bench/ocr), Dec 2, 2026.
-- Adopted by Nate on Dec 2, 2026: the transcription, PDF and frame-OCR swaps, with the licence rule above.

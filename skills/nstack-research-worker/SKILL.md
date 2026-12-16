@@ -45,7 +45,7 @@ These commands run rsrc. Each answer is saved as one page and logged under every
 - X posts list their photos and videos as `media:` lines. When a post's point is in media you did not open, say so.
 - App Store reviews are dated customer examples; Apple's feed lags a day or two and its completeness is unknown, so never turn them into a complaint rate.
 - Errors: `rate_limited` or `blocked` (exit 1) means stop that source for the rest of the assignment and record it in toolHealth: never retry or route around it. `config` goes to the orchestrator as printed; never fix setup yourself. `upstream_error`, `network_error` and `timeout` exit 75: rerun once.
-- X never uses a session: Nate's X account is his public brand. `web x search` tries rsrc's public route first; while that route is down (HTTP 503 since 2026-11-19) it searches the X API through xurl, which covers the last 7 days and bills Nate's X credits $0.005 per post returned, at least 10 posts per call (a 20-post search costs $0.10). Ask for the posts you need, not 100. Its results link to `x.com/i/status/<id>`; `web read` each one you cite.
+- X never uses a session: Nate's X account is his public brand. `web x search` tries rsrc's public route first; when that route fails it searches the X API through xurl, which covers the last 7 days and bills Nate's X credits $0.005 per post returned, at least 10 posts per call (a 20-post search costs $0.10). Ask for the posts you need, not 100. Its results link to `x.com/i/status/<id>`; `web read` each one you cite.
 
 ### Walls and exit codes
 

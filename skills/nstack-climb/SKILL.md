@@ -21,8 +21,6 @@ A worker changes the work in rounds; after each round, fresh judges from other c
 ## The bar
 - "Let's go deeper and make this a method we can use on anything we can get good exemplars on, likely as a skill?" (2026-11-05)
 - "Grokbot is the actual exemplar for this field" (2026-10-19); he turned down six agent-made presets for "match Grok Bot… the actual exemplar".
-- Video-taste run (2026-11-05): absolute model scores were useless (a reference film scored the same 6/10 as ours); pairwise against a reference, both orders, blind, caught the story gaps; Gemini could not judge sound.
-- Theo Browne's council (2026-11-03): judged alone his UI reached 9/10; with Claude Code and Codex screenshots beside it the same work scored about 7.4. Don't tell judges the target.
 
 ## Steps
 
@@ -59,8 +57,3 @@ For one screen, one page section or one short document: one exemplar he named, `
 
 ## References
 - `references/evidence.md`: the studies and proof-run numbers behind each step, with links. Read it when a step seems wrong for your case.
-
-## Provenance
-- Research: `~/.omp/local/research/exemplar-climb-2026-11/SYNTHESIS.md` (2026-11-05).
-- Proof run: `~/Projects/exemplar-climb/proof/` (CLIMB.md, judging/, page/), Dross branch `exemplar-climb/thread`, lab `exemplar-climb-lab`.
-- Inputs: Theo Browne, "Agents Sucked At UI (Until Today)", 2026-11-03; video-taste-2026-11 SYNTHESIS.

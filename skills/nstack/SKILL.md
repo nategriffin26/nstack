@@ -13,17 +13,17 @@ For open work, state what he wants in his words, your reading, what must stay, w
 
 ### Decide
 
-Question the assumptions that make the job hard. Compare the plain solution with one that removes the problem upstream. Choose by judgment rather than building competing versions. Put why, and what it beat, in the commit.
+Question the assumptions that make the job hard. Compare the plain solution with one that removes the problem upstream. Put why, and what it beat, in the commit.
 
-Make reversible calls yourself. Show Nate the consequences of the real forks, including agent time and usage if they matter. Wait for his taste pick or required approval, not for work he already requested. Route his calls through whoever briefed you. Use `skill://nstack-grill` only when asked. For a rewrite, new system, unsettled architecture or look, or a plan he hands you, use `skill://nstack-design`.
+Make reversible calls yourself. Show Nate the consequences of the real forks, including agent time and usage if they matter. Route his calls through whoever briefed you. Use `skill://nstack-grill` only when asked. For a rewrite, new system, unsettled architecture or look, or a plan he hands you, use `skill://nstack-design`.
 
 ### Taste and design
 
-Start with the question the view answers. Remove what he already knows. Study real references and explore beyond them. For building or polishing the chosen UI use `skill://nstack-ui`; pill geometry is in `references/pill-buttons.md`.
+Start with the question the view answers. Remove what he already knows. Study real references and explore beyond them. For building or polishing the chosen UI use `skill://nstack-ui`.
 
 A lab is where Nate shapes the design by trying it. Choose the medium for the decision. Show the decisive moment first. Let him try each alternative on the same real material, feel the difference and comment there. Put continuous controls on the thing they change. Explain the cause or tradeoff he can't see, never how to use the page.
 
-Study the Dec 11 examples in `~/Projects/context-projects/labs/_shared/SPEC.md`: the memory lab tests a claim against its sources; the apps lab follows one task across devices. Neither sets a format. The adjacent `README.md` covers safe previews, optional parts and checks. Keep the tapped choice still. Save picks and comments as he goes. Mark recommendations as yours; a default isn't his vote.
+Read `~/Projects/context-projects/labs/_shared/SPEC.md` and its `README.md` before building a lab. Keep the tapped choice still; a default isn't his vote.
 
 ## Design
 
@@ -42,9 +42,8 @@ Take his observation as fact. Check the target, build, environment and observer.
 Prove the riskiest slice end to end before repeating it. Slices order proof; they never shrink the product. For work across sittings, keep the frame, decisions, checks and next action in `local/nstack/<slug>.md`. Move history to `<slug>.archive.md`. Resume from current state.
 
 Delegate independent work after settling shared contracts. One owner per file, device, port or data directory. A worker doesn't inherit the conversation. Give them the outcome and why, relevant decisions in Nate's words, exact inputs, ownership, open choices and the evidence to return. Name the skill for specialist work. Specify what must be proven, not how. Don't turn a possible cause into a constraint or require a device when a simulator can prove the behavior.
-Never invent deadlines, size caps or “the rest later” in a brief.
 
-Inspect the result yourself. If work stalls, distinguish a code question (test it), missing fact (measure it) or taste call (ask). Pass changed decisions to everyone affected. Run competing attempts or extra critics only by request.
+Inspect the result yourself. If work stalls, distinguish a code question (test it), missing fact (measure it) or taste call (ask). Pass changed decisions to everyone affected.
 
 ## Done
 

@@ -11,7 +11,7 @@ A check proves only what it can observe: code can pass its unit tests and still 
 
 1. Typecheck and targeted tests that can fail when the change is broken.
 2. The real program: start the app, CLI, service, or pipeline and drive the changed path on real inputs.
-3. Nate's real surface after the real update path (restart, OTA, reinstall, reload), or the actual file he will open. If you cannot reach it, say so and give him the one step that verifies it.
+3. Nate's real surface after the real update path (restart, OTA, reinstall, reload), or the actual file he will open.
 4. Physical hardware or the bench only for what simulators cannot show (push notifications, haptics, frame timing, motors under load, board signals).
 
 Match the check to the change: run the installed CLI for command changes; walk the running flow for UI changes; replay saved real inputs for parsers, importers, or migrations; compare before and after on identical inputs for speed work; read back persisted state for storage changes; open the rendered output for documents or figures.
@@ -28,12 +28,12 @@ For labs follow “Check before sharing” in `~/Projects/context-projects/labs/
 
 ## Property and fuzz checks
 
-Code that takes input from outside the process (API validators, parsers, importers, command guards, speech or text matchers) gets a property check with generated inputs, because example tests cover only the inputs someone thought of. On 2026-11-28 a ten-minute harness on an entry-logging server's validation found three server errors its tests missed; one (a start time past year 275760) is accepted, stored, and then fails every later full sync until the row is repaired by hand.
+Code that takes input from outside the process (API validators, parsers, importers, command guards, speech or text matchers) gets a property check with generated inputs, because example tests cover only the inputs someone thought of.
 
 - Write the property first: whatever is accepted can be read back and written back unchanged; rejected input gets the rejection error (a 400, never a 500); a guard refuses every input built to do what it forbids; nothing throws or hangs. A crash-only check misses wrong state.
 - Generate what callers can really send: every JSON type in every field, numbers at and past the platform's limits (Date range, integer size), and prototype names (`constructor`, `__proto__`, `toString`) as keys and enum values.
-- Use the language's property-test library in the repo's own test runner (fast-check for TypeScript, Hypothesis for Python): it found the worst of those bugs in 14 ms with a shrunk counterexample, with no Docker. Reach for STITCH++ (Docker; install exactly the `stitch_version` its `stitch.toml` pins) only when bugs need sequences of calls on stateful objects, or for C, C++, Swift or Objective-C code where its sanitizers catch memory errors.
-- A failing input is a product bug only once it fails on the real program (the local server, the app) or breaks a promise the code makes. A generator that builds wrong examples is a harness bug: all ten of the first failures against a shell-command guard were.
+- Use the language's property-test library in the repo's own test runner (fast-check for TypeScript, Hypothesis for Python): it shrinks a failure to a small counterexample and needs no Docker. Reach for STITCH++ (Docker; install exactly the `stitch_version` its `stitch.toml` pins) only when bugs need sequences of calls on stateful objects, or for C, C++, Swift or Objective-C code where its sanitizers catch memory errors.
+- A failing input is a product bug only once it fails on the real program (the local server, the app) or breaks a promise the code makes. A generator that builds wrong examples is a harness bug.
 - Commit the property test beside the code, naming the bug it catches. A STITCH++ harness commits as its project folder (`stitch.toml`, `Dockerfile`, `harness/`) without `.stitch/`; in CI, run `stitch fuzz --secs 300 --foreground` and fail the job when `stitch crashes --json | jq '.buckets | length'` is above 0, because `stitch fuzz` exits 0 even when it found crashes.
 
 ## Auditing numbers

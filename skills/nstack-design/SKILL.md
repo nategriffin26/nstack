@@ -1,6 +1,6 @@
 ---
 name: nstack-design
-description: "Shape a large ask into a one-page plan before anyone builds. Use for rewrites, new systems, unsettled architecture or look, and plans Nate hands you: verified facts, his decisions, the simplest clean architecture that carries the full product, and vertical slices with done-checks. Read for L/XL work after nstack."
+description: "Shape a large ask into a one-page plan before anyone builds. Use for rewrites, new systems, unsettled architecture or look, and plans Nate hands you: verified facts, his decisions, the simplest clean architecture that carries the full product, and vertical slices with done-checks."
 ---
 
 # nstack design

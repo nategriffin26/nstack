@@ -58,7 +58,7 @@ Check the behavior that changed. For a body edit, try the instructions on the ta
 
 ## When a skill misfires
 
-Check the actual session and the skills it could see. Keep the request as a case. Fix a selection error in the description and a misleading instruction in the body. If the body change alters behavior Nate relies on (what gets built, sent or asked), show him the proposed diff. Dross's weekly `transcript-healthcheck` looks for misfires across the bots' chats.
+Check the actual session and the skills it could see. Keep the request as a case. Fix a selection error in the description and a misleading instruction in the body. If the body change alters behavior Nate relies on (what gets built, sent or asked), show him the proposed diff. Dross's `transcript-healthcheck` skill, run when Nate asks, looks for misfires across the bots' chats.
 
 ## References
 

@@ -53,7 +53,3 @@ Full 28-item catalog with plain replacements lives in `references/catalog.md`. W
 - `references/catalog.md`: the full 28-item pattern catalog with plain replacements. Read during the edit pass on long or saved text.
 - `references/genres.md`: rules by document type (Diátaxis + Google Dev Docs for documentation, reporting-layer rules, commit messages, the 5-question copy test + runtime lists, and brief-first / voice-skill guidance). Read before writing docs, copy, or public pieces.
 - `scripts/prose_lint.py`: offline deterministic prose linter (`python3 scripts/prose_lint.py <file>` or `--json`).
-
-## Provenance
-
-Built from Nate's standing writing rules and complaints ("word salad… filled with llm-isms", 2026-11-14; "REMOVE ALL EXTRANEOUS TEXT", 2026-11-17). Draws on his X bookmarks: Misha Sinitcyn and Dmitry Rybin on verbified nouns and POS ambiguity, ungetsuli on working-dialect bleed, emubrigadier on LLM twins, Giuseppe Paleologo's `scholarly-paper-revision`, GOV.UK and Google Developer Docs, Orwell, Diátaxis, Peter Yang's `no-ai-slop`, Ian Nuttall's `seo lint`, Dan Shipper and hammer_mt on brief-first drafting and voice evals, and Dave Kiss and astral-sh/uv on zero chat-leak. Full links live in `README.md`.

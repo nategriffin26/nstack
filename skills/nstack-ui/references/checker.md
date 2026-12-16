@@ -29,7 +29,7 @@ for something Nate rejected in his own words (date it here) or a page that is ob
 | `emoji` | emoji in a UI string | a judge |
 | `ellipsis-dots` | `...` where `…` belongs | the worker |
 | `boxed-card` | a filled shape with a stroked border (SwiftUI); border, radius, background and padding together (CSS); two or more bordered boxes side by side (DOM) | the worker, against the screenshot |
-| `glow`, `pulse`, `purple-gradient` | a coloured shadow of radius 8 or more; a repeating or pulsing animation; a purple gradient | the worker (purple is Dross's colour, so not a ban) |
+| `glow`, `pulse`, `purple-gradient` | a coloured shadow of radius 8 or more; a repeating or pulsing animation; a purple gradient | the worker |
 | `hit-target` | a control smaller than 44 × 44 at a phone width | the worker (Make Interfaces Feel Better, Vercel) |
 | `load-jump` | `<name>-t0.png` and `<name>.png` differ in more than 2% of pixels | the worker: is it data arriving, or the layout moving? |
 | `impeccable/<id>` | every other Impeccable rule (contrast, line length, tiny text, nested cards, side-tab, …) | the worker; Impeccable's own descriptions are in its registry |
