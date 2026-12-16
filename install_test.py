@@ -125,7 +125,6 @@ class SwitchedOff(InstallCase):
         author = self.installed("agents", "opus.md")
         self.assertIn("spawns: []", author)
         self.assertNotIn("delegate only", author)
-        self.assertIn("do your own bulk reading and research", author)
         routing = self.installed("AGENTS.md")
         self.assertNotIn("nested delegation", routing)
         self.assertIn("only the top-level session delegates", routing)
@@ -135,7 +134,7 @@ class SwitchedOff(InstallCase):
         p = self.install("task:\n  disabledAgents: [spare, astra]\n", agents={**AGENTS, **SPARE})
         self.assertEqual(p.returncode, 0, p.stdout)
         routing = self.installed("AGENTS.md")
-        self.assertNotIn("Only when Nate names it", routing)
+        self.assertNotIn("Other agents", routing)
         self.assertIn("not spawnable: `astra`, `spare`.", routing)
 
     def test_authors_without_a_reviewer_are_told_so(self):
@@ -173,15 +172,6 @@ class Pinned(InstallCase):
         routing = self.installed("AGENTS.md")
         self.assertNotIn("work goes to `astra`", routing)
         self.assertIn("fresh `opus` critic", routing)
-
-    def test_check_detects_effort_change_without_a_model_change(self):
-        self.assertEqual(self.install().returncode, 0)
-        config = "task:\n  agentModelOverrides:\n    opus: anthropic/claude-opus-5-5:high\n"
-        p = self.install(config, args=("--check",))
-        self.assertEqual(p.returncode, 1, p.stdout)
-        self.assertIn("routing", p.stdout)
-        self.assertEqual(self.install().returncode, 0)
-        self.assertIn("high for `opus`", self.installed("AGENTS.md"))
 
 
 class Privacy(InstallCase):

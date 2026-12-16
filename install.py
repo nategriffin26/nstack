@@ -122,9 +122,10 @@ def roster_problems(r):
 def agent_file(r, name):
     a, roles = r["agents"][name], r["roles"]
     held = [role for role in ROLES if name in roles[role]["agents"]]
-    does = "; ".join(f"{roles[x]['title'].lower()}: {roles[x]['does']}" for x in held) or "only when Nate names it"
+    does = "; ".join(f"{roles[x]['title'].lower()}: {roles[x]['does']}" for x in held)
     note = f" ({a['note']})" if a.get("note") else ""
-    head = [GENERATED, f"name: {name}", "description: " + json.dumps(f"{a['label']}{note} — {does}", ensure_ascii=False),
+    head = [GENERATED, f"name: {name}",
+            "description: " + json.dumps(f"{a['label']}{note}" + (f" — {does}" if does else ""), ensure_ascii=False),
             f"model: {a['model']}", f"thinkingLevel: {a['thinking']}"]
     role = template_role(r, name)
     if role == "author":
@@ -136,10 +137,8 @@ def agent_file(r, name):
         spawns = [f"  - {n}" for n in readers + lanes]
         head += ["autoloadSkills: [nstack]"] + (["spawns:"] + spawns if spawns else ["spawns: []"])
         delegation = (f"Unless your brief grants more, delegate only bulk reading ({', '.join(readers) or 'none enabled'}) "
-                      f"and research lanes ({', '.join(lanes) or 'none enabled'})." if eff.nests else
-                      "omp gives subagents no `task` tool (`task.maxRecursionDepth`), so do your own bulk reading and "
-                      "research, with `web` for outside facts.")
-        body = (REPO / "agents" / "author.md").read_text().replace("{delegation}", delegation)
+                      f"and research lanes ({', '.join(lanes) or 'none enabled'})." if eff.nests else "")
+        body = (REPO / "agents" / "author.md").read_text().replace("{delegation}", delegation).rstrip() + "\n"
     else:
         template = (REPO / "agents" / f"{TEMPLATE_ROLES[role]}.md").read_text()
         extra, body = re.match(r"---\n(.*?)\n---\n(.*)", template, re.S).groups()
@@ -151,10 +150,8 @@ def routing(r):
     agents, roles = r["agents"], r["roles"]
     eff = effective(r)
     lines = [ROUTING_HEADING, "",
-             "Generated from Nate's model roster (`~/Projects/nstack/roster.toml`), set in Dross Settings › Models. "
-             "Change models and allowed models there; never hand-edit generated files.", "",
              "Spawn subagents only through these agents with the `task` tool, and set `agent` on every task item. "
-             "Never use disabled, bundled or built-in agents, and never another model or provider unless Nate names it"
+             "Never use another model or provider unless Nate names it"
              + ("; this applies to nested delegation too." if eff.nests else "."), "",
              "## Roles", ""]
     for role in ROLES:
@@ -169,7 +166,7 @@ def routing(r):
         lines.append(f"- {entry['title']}: {who}. {entry['does'][0].upper()}{entry['does'][1:]}.")
     unassigned = [n for n in agents if not any(n in roles[x]["agents"] for x in ROLES) and eff.spawnable(n)]
     if unassigned:
-        lines.append(f"- Only when Nate names it: {', '.join(described(r, n, eff) for n in unassigned)}.")
+        lines.append(f"- Other agents: {', '.join(described(r, n, eff) for n in unassigned)}.")
     blocked = [f"`{n}`" for n in agents if not eff.spawnable(n)]
     if blocked:
         lines.append(f"- Switched off in omp or missing from its catalog, so not spawnable: {', '.join(blocked)}.")
@@ -187,13 +184,7 @@ def routing(r):
                   f"so run a fresh `{fallback}` critic and note in your report that it was same-family"
                   if fallback else f"; for {either(f'`{n}`' for n in unreviewed)} work none is enabled, "
                   "so say in your report that the change had no review")
-    levels = {}
-    for name in agents:
-        if eff.spawnable(name):
-            levels.setdefault(eff.thinking[name], []).append(f"`{name}`")
-    defaults = "; ".join(f"{level} for {', '.join(names)}" for level, names in levels.items())
-    source = "omp and the roster" if any(eff.thinking[n] != a["thinking"] for n, a in agents.items()) else "the roster"
-    effort = f"Effort comes from {source} ({defaults}) and Nate's words." if defaults else "Effort comes from Nate's words."
+    effort = "Effort comes from each agent's own level and Nate's words."
     delegation = ("delegate only to the readers and research lanes unless their brief grants more" if eff.nests else
                   "cannot spawn agents of their own (omp's `task.maxRecursionDepth`), so only the top-level session "
                   "delegates")

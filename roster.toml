@@ -60,6 +60,7 @@ model = "openai-codex/gpt-6.3-astra"
 label = "GPT-6.3 Astra"
 family = "openai"
 thinking = "high"
+note = "only when Nate names it"
 
 [agents.astra-xhigh]
 model = "openai-codex/gpt-6.3-astra"
@@ -75,19 +76,12 @@ family = "anthropic"
 thinking = "medium"
 note = "fast"
 
-[agents.sol]
-model = "openai-codex/gpt-6.1-sol"
-label = "GPT-6.1 Sol"
-family = "openai"
-thinking = "medium"
-note = "slower, and weaker on judgment than opus or astra"
-
 [agents.fable]
 model = "anthropic/claude-fable-5-2"
 label = "Claude Fable 5.2"
 family = "anthropic"
 thinking = "high"
-note = "Opus 5.5 beat Fable 5.1 on 2026-10-12; 5.2 not compared"
+note = "only when Nate names it"
 
 [agents.muse]
 model = "openrouter/meta/muse-spark-1.3-contributor"
