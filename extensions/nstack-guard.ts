@@ -17,7 +17,8 @@
  *   ledger per session, to move finished detail and the log to its archive;
  * - comments and maintainer docs describe the code as it is: a write, edit or bash heredoc that adds a comment,
  *   docstring or README/AGENTS.md line in HISTORY's wording ("used to", "before this fix", "as requested") gets a note;
- * - after compaction, the summary carries a pointer back to the ledger and the skill.
+ * - after compaction, the summary carries a pointer back to the ledger and the skill, and a note after the summary and
+ *   the tail it kept gives the session's own transcript file and says to grep it before guessing an earlier value.
  *
  * Notes ride on `additionalContext`. Any internal error in a reminder returns nothing, because a throwing handler
  * would block the tool (fail-closed).
@@ -291,6 +292,43 @@ function ledgerNote(s: Session, cwd: string, toolName: string, input: Record<str
 	return undefined;
 }
 
+/** The note that follows a compaction summary: where the full record is, and to look there before guessing. */
+export function transcriptPointer(sessionFile: string): string {
+	return (
+		"This context was compacted; the summary above is lossy, not the record. The full original transcript of this " +
+		`session, tool results included, is the JSONL file ${sessionFile}. Before you say you don't know something from ` +
+		"earlier in this session, or act on a remembered value (a path, number, commit, command, source or decision), " +
+		"grep that file for it and use what it says."
+	);
+}
+
+const TRANSCRIPT_POINTER = "nstack-transcript-pointer";
+type ContextMessage = { role?: string; timestamp?: number; customType?: string };
+
+/**
+ * `messages` with the transcript pointer placed after the compaction summary and the tail it kept, before the first
+ * message newer than the summary; or `messages` itself when there is no summary, no session file or the pointer is
+ * already there. The kept tail stays next to the summary because a native compaction replays it as signed bytes.
+ * The pointer carries the summary's timestamp and a fixed position, so every request after a compaction sends the
+ * same bytes and the prompt cache holds.
+ */
+export function withTranscriptPointer<T extends ContextMessage>(messages: T[], sessionFile: string | undefined): T[] {
+	if (!sessionFile) return messages;
+	const at = messages.findLastIndex(m => m.role === "compactionSummary");
+	if (at < 0 || messages.slice(at + 1).some(m => m.customType === TRANSCRIPT_POINTER)) return messages;
+	const since = messages[at].timestamp ?? 0;
+	const newer = messages.findIndex((m, i) => i > at && (m.timestamp ?? 0) > since);
+	const put = newer < 0 ? messages.length : newer;
+	const pointer = {
+		role: "custom",
+		customType: TRANSCRIPT_POINTER,
+		content: transcriptPointer(sessionFile),
+		display: false,
+		timestamp: since,
+	} as unknown as T;
+	return [...messages.slice(0, put), pointer, ...messages.slice(put)];
+}
+
 export default function nstackGuard(pi: ExtensionAPI): void {
 	pi.on("session_start", async (_event, ctx) => {
 		const gate = publicOnly(ctx);
@@ -363,6 +401,15 @@ export default function nstackGuard(pi: ExtensionAPI): void {
 					"nstack: re-read skill://nstack. If there is a ledger (local/nstack/<slug>.md), resume from it rather than repeating finished work.",
 				],
 			};
+		} catch {
+			return undefined;
+		}
+	});
+
+	pi.on("context", async (event, ctx) => {
+		try {
+			const messages = withTranscriptPointer(event.messages, ctx.sessionManager.getSessionFile());
+			return messages === event.messages ? undefined : { messages };
 		} catch {
 			return undefined;
 		}

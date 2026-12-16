@@ -4,7 +4,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
-import { publicOnlyRefusal, trainsOnInputs } from "./nstack-guard.ts";
+import { publicOnlyRefusal, trainsOnInputs, withTranscriptPointer } from "./nstack-guard.ts";
 
 const base = mkdtempSync(path.join(tmpdir(), "guard-"));
 const inputs = path.join(base, "public-inputs");
@@ -73,4 +73,35 @@ test("the model matches directly and through a gateway", () => {
 	expect(trainsOnInputs({ provider: "omp-gateway", id: "openrouter/meta/muse-spark-1.3-contributor" }, models)).toBe(true);
 	expect(trainsOnInputs({ provider: "anthropic", id: "claude-sonnet-5-5" }, models)).toBe(false);
 	expect(trainsOnInputs(undefined, models)).toBe(false);
+});
+
+// After a compaction the agent is told where its full transcript is, once, after the summary and the tail it kept.
+describe("transcript pointer", () => {
+	const file = "/home/u/.omp/agent/sessions/x/s.jsonl";
+	const summary = { role: "compactionSummary", timestamp: 5 };
+	const kept = [{ role: "assistant", timestamp: 3 }, { role: "toolResult", timestamp: 4 }];
+	const later = [{ role: "user", timestamp: 6 }, { role: "assistant", timestamp: 7 }];
+	const roles = (ms: { role?: string }[]) => ms.map(m => m.role);
+	test("goes after the latest summary's kept tail, before newer messages, and names the file", () => {
+		const out = withTranscriptPointer([{ role: "compactionSummary", timestamp: 1 }, summary, ...kept, ...later], file);
+		expect(roles(out)).toEqual(["compactionSummary", "compactionSummary", "assistant", "toolResult", "custom", "user", "assistant"]);
+		expect(String((out[4] as { content?: unknown }).content)).toContain(file);
+		expect(out[4].timestamp).toBe(5);
+	});
+	test("right after a compaction with nothing newer yet, it goes last; later turns land after it", () => {
+		const now = withTranscriptPointer([summary, ...kept], file);
+		expect(roles(now)).toEqual(["compactionSummary", "assistant", "toolResult", "custom"]);
+		const next = withTranscriptPointer([summary, ...kept, ...later], file);
+		expect(next.slice(0, now.length)).toEqual(now);
+	});
+	test("a second pass leaves it as it is", () => {
+		const once = withTranscriptPointer([summary, ...kept, ...later], file);
+		expect(withTranscriptPointer(once, file)).toBe(once);
+	});
+	test("nothing to add without a compaction or a session file", () => {
+		const plain = [...later];
+		expect(withTranscriptPointer(plain, file)).toBe(plain);
+		const compacted = [summary, ...later];
+		expect(withTranscriptPointer(compacted, undefined)).toBe(compacted);
+	});
 });
