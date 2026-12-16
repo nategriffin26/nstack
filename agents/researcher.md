@@ -1,6 +1,5 @@
 ---
 tools: [read, bash, grep, glob, write, browser]
-mcp: none
 read-summarize: false
 autoloadSkills: [nstack-research-worker]
 output: {"type":"object","properties":{"status":{"type":"string"},"artifact":{"type":"string"},"verdict":{"type":"string"},"claimCount":{"type":"number"},"sourceCount":{"type":"number"},"readCount":{"type":"number"},"bytes":{"type":"number"},"stoppedBecause":{"type":"string"},"errors":{"type":"array","items":{"type":"string"}}},"required":["status","artifact","verdict","stoppedBecause"]}

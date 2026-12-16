@@ -1,6 +1,13 @@
 /**
- * Nonblocking reminders at the point where the work can still change:
+ * One gate, then nonblocking reminders at the point where the work can still change.
  *
+ * The gate: a session running on a model whose provider trains on what it is sent (`trains-on-inputs.json`) may only
+ * read, grep, glob and write inside the staged public inputs folder (plus public URLs to read, and `local://` and
+ * `agent://` to write). Every other tool, MCP and extension tools included, is hidden at session start and refused at
+ * the call. install.py gives the same agents no shell and no MCP servers; this holds the file tools. Once a session
+ * is on such a model, a call the gate cannot check is refused.
+ *
+ * The reminders:
  * - a review closes at its verdict: the lead writing to a critic that has already reported gets a note (fixes are
  *   not re-reviewed); a critic is an agent whose name says so (critic, review, verdict);
  * - builders do not message critics: a subagent writing to one gets a note;
@@ -12,12 +19,102 @@
  *   docstring or README/AGENTS.md line in HISTORY's wording ("used to", "before this fix", "as requested") gets a note;
  * - after compaction, the summary carries a pointer back to the ledger and the skill.
  *
- * Notes ride on `additionalContext`. Any internal error returns nothing, because a throwing handler would block the
- * tool (fail-closed).
+ * Notes ride on `additionalContext`. Any internal error in a reminder returns nothing, because a throwing handler
+ * would block the tool (fail-closed).
  */
-import { readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+
+/** Models whose provider trains on what they are sent, and the one folder their sessions may use. */
+interface TrainsOnInputs {
+	models: string[];
+	inputs: string;
+}
+const TRAINS: TrainsOnInputs | undefined = (() => {
+	try {
+		// The extension is installed as a symlink; the list sits at the root of the nstack repo it points into.
+		const repo = path.dirname(path.dirname(realpathSync(fileURLToPath(import.meta.url))));
+		return JSON.parse(readFileSync(path.join(repo, "trains-on-inputs.json"), "utf8")) as TrainsOnInputs;
+	} catch {
+		return undefined;
+	}
+})();
+/** The tools a public-only session keeps; `yield` returns a structured subagent's result. */
+const PUBLIC_TOOLS: Record<string, true> = { read: true, grep: true, glob: true, write: true, yield: true };
+const SCHEME = /^[a-z][\w+.-]*:\/\//i;
+
+/** Whether `model` is one of `models`, whether omp reaches it directly (`openrouter`/`meta/…`) or through a gateway. */
+export function trainsOnInputs(model: { provider: string; id: string } | undefined, models: string[]): boolean {
+	if (!model) return false;
+	const full = `${model.provider}/${model.id}`;
+	return models.some(m => m === full || m === model.id || full.endsWith(`/${m}`) || m.endsWith(`/${model.id}`));
+}
+
+/** The real path `p` leads to: symlinks are followed through its nearest existing ancestor, so no link leads out. */
+function realTarget(p: string): string {
+	const rest: string[] = [];
+	for (let head = p; ; head = path.dirname(head)) {
+		try {
+			return path.join(realpathSync(head), ...rest);
+		} catch {
+			if (path.dirname(head) === head) return p;
+			rest.unshift(path.basename(head));
+		}
+	}
+}
+
+/**
+ * Why a public-only session may not make this call, or undefined when it may. A path counts only if it, and every
+ * prefix of it that ends before a `:` (read's line and member selectors), stays inside `inputs`.
+ */
+export function publicOnlyRefusal(
+	toolName: string,
+	input: Record<string, unknown>,
+	cwd: string,
+	inputs: string,
+): string | undefined {
+	const why = `This model trains on what it is sent, so it may only use the public inputs staged under ${inputs}/`;
+	if (!PUBLIC_TOOLS[toolName]) return `${why}; ${toolName} is not available to it.`;
+	if (toolName === "yield") return undefined;
+	const root = realTarget(path.resolve(inputs));
+	const inside = (p: string) => {
+		const cuts = [...p.matchAll(/:/g)].map(m => p.slice(0, m.index));
+		return [p, ...cuts].every(c => {
+			const real = realTarget(path.resolve(cwd, c.startsWith("~/") ? path.join(homedir(), c.slice(2)) : c));
+			return real === root || real.startsWith(root + path.sep);
+		});
+	};
+	const outside = (p: string) => `${why}; ${p} is outside it.`;
+	const raw = typeof input.path === "string" ? input.path.trim() : "";
+	if (toolName === "read" || toolName === "write") {
+		if (!raw) return `${why}; ${toolName} needs a path inside it.`;
+		if (toolName === "read" && /^https?:\/\//i.test(raw)) return undefined;
+		if (toolName === "write" && /^(local|agent):\/\//i.test(raw)) return undefined;
+		return !SCHEME.test(raw) && inside(raw) ? undefined : outside(raw);
+	}
+	// grep and glob: every `;`-separated entry (`!` entries only narrow), checked up to its first glob character.
+	for (const entry of (raw || ".").split(";").map(e => e.trim()).filter(e => e && !e.startsWith("!"))) {
+		const glob = entry.search(/[*?[{]/);
+		const fixed = glob < 0 ? entry : path.dirname(`${entry.slice(0, glob)}x`);
+		if (SCHEME.test(entry) || (glob >= 0 && /(^|\/)\.\.(\/|$)/.test(entry.slice(glob))) || !inside(fixed)) return outside(entry);
+	}
+	return undefined;
+}
+
+/** The gate's settings when this session runs on a model that trains on its inputs. */
+function publicOnly(ctx: { models: { current(): { provider: string; id: string } | undefined } }): TrainsOnInputs | undefined {
+	if (!TRAINS) return undefined;
+	let model: { provider: string; id: string } | undefined;
+	try {
+		model = ctx.models.current();
+	} catch {
+		return undefined;
+	}
+	return trainsOnInputs(model, TRAINS.models) ? TRAINS : undefined;
+}
 
 /** Agent names that mark a critic or reviewer. */
 const REVIEW = /critic|review|verdict/i;
@@ -195,7 +292,28 @@ function ledgerNote(s: Session, cwd: string, toolName: string, input: Record<str
 }
 
 export default function nstackGuard(pi: ExtensionAPI): void {
+	pi.on("session_start", async (_event, ctx) => {
+		const gate = publicOnly(ctx);
+		if (!gate) return;
+		try {
+			mkdirSync(gate.inputs, { recursive: true });
+			await pi.setActiveTools(pi.getActiveTools().filter(name => PUBLIC_TOOLS[name]));
+		} catch {
+			// Hiding the tools only spares the model offers it can't use; the tool_call gate refuses them either way.
+		}
+	});
+
 	pi.on("tool_call", async (event, ctx) => {
+		const gate = publicOnly(ctx);
+		if (gate) {
+			let reason: string | undefined;
+			try {
+				reason = publicOnlyRefusal(event.toolName, event.input as Record<string, unknown>, ctx.cwd, gate.inputs);
+			} catch (error) {
+				reason = `This model trains on what it is sent, and this call could not be checked (${String(error)}), so it is refused.`;
+			}
+			if (reason) return { block: true, reason };
+		}
 		try {
 			const s = sessionFor(ctx.sessionManager.getSessionId());
 			const input = event.input as Record<string, unknown>;

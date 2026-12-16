@@ -46,6 +46,10 @@ ROLES = ("author", "systems", "taste", "implementer", "reader", "research", "ver
 JUDGMENT_ROLES = ("author", "systems", "taste")
 # Roles whose agents use their own template; every other agent is an author.
 TEMPLATE_ROLES = {"reader": "reader", "research": "researcher", "verify": "verifier"}
+# Models whose provider trains on what they are sent (Nate's material never goes to one). An agent running on one gets
+# no MCP servers, no shell and no subagents; extensions/nstack-guard.ts holds its reads and writes to the staged inputs.
+TRAINS_ON_INPUTS = json.loads((REPO / "trains-on-inputs.json").read_text())
+PUBLIC_ONLY_TOOLS = "tools: [read, grep, glob, write]"
 
 
 # ---------- roster ----------
@@ -127,11 +131,11 @@ def agent_file(r, name):
     head = [GENERATED, f"name: {name}",
             "description: " + json.dumps(f"{a['label']}{note}" + (f" — {does}" if does else ""), ensure_ascii=False),
             f"model: {a['model']}", f"thinkingLevel: {a['thinking']}"]
+    eff = effective(r)
     role = template_role(r, name)
     if role == "author":
         # An author must not be told to delegate to an agent omp will not spawn, or at all when omp's task depth
         # stops at subagents.
-        eff = effective(r)
         readers = [n for n in names_in(r, ("reader",)) if eff.spawnable(n)] if eff.nests else []
         lanes = [n for n in names_in(r, ("research", "verify")) if eff.spawnable(n)] if eff.nests else []
         spawns = [f"  - {n}" for n in readers + lanes]
@@ -143,6 +147,10 @@ def agent_file(r, name):
         template = (REPO / "agents" / f"{TEMPLATE_ROLES[role]}.md").read_text()
         extra, body = re.match(r"---\n(.*?)\n---\n(.*)", template, re.S).groups()
         head += extra.splitlines()
+    if eff.model[name] in TRAINS_ON_INPUTS["models"]:
+        # omp's `tools:` never limits MCP tools; `mcp: none` does.
+        head = [line for line in head if not re.match(r"(tools|mcp|spawns):|  - ", line)]
+        head += [PUBLIC_ONLY_TOOLS, "mcp: none", "spawns: []"]
     return "---\n" + "\n".join(head) + "\n---\n\n" + body.lstrip("\n")
 
 
@@ -269,7 +277,7 @@ def links():
     """(installed path, repo source) for every symlink nstack owns."""
     return ([(SKILLS / p.name, p) for p in sorted((REPO / "skills").iterdir()) if (p / "SKILL.md").is_file()]
             + [(COMMANDS / p.name, p) for p in sorted((REPO / "commands").glob("*.md"))]
-            + [(EXTENSIONS / p.name, p) for p in sorted((REPO / "extensions").glob("*.ts"))]
+            + [(EXTENSIONS / p.name, p) for p in sorted((REPO / "extensions").glob("*.ts")) if not p.name.endswith(".test.ts")]
             + [(LOCAL_BIN / "web", REPO / "tools" / "web.py"), (LOCAL_BIN / "skill-eval", REPO / "tools" / "skill_eval.py"),
                (LOCAL_BIN / "transcribe", REPO / "tools" / "transcribe.py"),
                (LOCAL_BIN / "pdf-text", REPO / "tools" / "pdf_text.py"), (LOCAL_BIN / "ocr", REPO / "tools" / "ocr.py")])

@@ -177,14 +177,21 @@ class Pinned(InstallCase):
 
 
 class Privacy(InstallCase):
-    def test_bulk_reading_and_research_agents_get_no_mcp_servers(self):
-        """Bug: the bulk-reading and research agents run on a model that trains on what it is sent, yet inherit every MCP
-        server (nbrain, Executor), so they can search Nate's sessions and messages. omp's `tools:` list never limits MCP."""
-        p = self.install()
+    def test_agents_on_a_model_that_trains_on_inputs_get_no_mcp_shell_or_spawns(self):
+        """Bug: agents on a model that trains on what it is sent (muse) inherited every MCP server (nbrain, Executor) and
+        a shell that runs the nbrain CLI, so they could read Nate's sessions and messages. omp's `tools:` never limits
+        MCP, and the limit follows the model, so an author pinned to it gets it too."""
+        p = self.install("task:\n  agentModelOverrides:\n    opus: openrouter/meta/muse-spark-1.3-contributor:medium\n")
         self.assertEqual(p.returncode, 0, p.stdout)
-        for name in ("muse", "researcher"):
-            self.assertRegex(self.installed("agents", f"{name}.md"), r"(?m)^mcp: none$", name)
-        self.assertNotIn("mcp:", self.installed("agents", "opus.md"))
+        for name in ("muse", "opus"):
+            head = self.installed("agents", f"{name}.md").split("\n---\n")[0]
+            self.assertRegex(head, r"(?m)^mcp: none$", name)
+            self.assertRegex(head, r"(?m)^tools: \[read, grep, glob, write\]$", name)
+            self.assertRegex(head, r"(?m)^spawns: \[\]$", name)
+            self.assertNotRegex(head, r"(?m)^  - ", name)
+        researcher = self.installed("agents", "researcher.md")
+        self.assertNotIn("mcp:", researcher)
+        self.assertIn("bash", researcher)
 
 
 class InstalledFiles(InstallCase):

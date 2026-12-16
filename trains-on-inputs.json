@@ -1,0 +1,4 @@
+{
+  "models": ["openrouter/meta/muse-spark-1.3-contributor"],
+  "inputs": "/tmp/public-inputs"
+}
