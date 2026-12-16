@@ -22,7 +22,7 @@ agents = ["sonnet"]
 
 [roles.reader]
 title = "Bulk reading"
-does = "extraction and summarizing of large logs, corpora or codebases; sourced, compressed results"
+does = "extraction and summarizing of public or made-up material only (web pages, public repos, papers, fixtures), because Meta trains on what Muse is sent; Nate's files, logs, sessions, messages and private repos go to sonnet"
 agents = ["muse"]
 
 [roles.research]

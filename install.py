@@ -140,9 +140,6 @@ def agent_file(r, name):
                       "omp gives subagents no `task` tool (`task.maxRecursionDepth`), so do your own bulk reading and "
                       "research, with `web` for outside facts.")
         body = (REPO / "agents" / "author.md").read_text().replace("{delegation}", delegation)
-    elif role == "reader":
-        head += ["spawns: []"]
-        body = (REPO / "agents" / "reader.md").read_text()
     else:
         template = (REPO / "agents" / f"{TEMPLATE_ROLES[role]}.md").read_text()
         extra, body = re.match(r"---\n(.*?)\n---\n(.*)", template, re.S).groups()

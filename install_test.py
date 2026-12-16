@@ -184,6 +184,17 @@ class Pinned(InstallCase):
         self.assertIn("high for `opus`", self.installed("AGENTS.md"))
 
 
+class Privacy(InstallCase):
+    def test_bulk_reading_and_research_agents_get_no_mcp_servers(self):
+        """Bug: the bulk-reading and research agents run on a model that trains on what it is sent, yet inherit every MCP
+        server (nbrain, Executor), so they can search Nate's sessions and messages. omp's `tools:` list never limits MCP."""
+        p = self.install()
+        self.assertEqual(p.returncode, 0, p.stdout)
+        for name in ("muse", "researcher"):
+            self.assertRegex(self.installed("agents", f"{name}.md"), r"(?m)^mcp: none$", name)
+        self.assertNotIn("mcp:", self.installed("agents", "opus.md"))
+
+
 class InstalledFiles(InstallCase):
     def test_two_homes_using_one_roster_restore_their_own_files(self):
         agent = Path(self.omp, "agents", "opus.md")
