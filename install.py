@@ -167,9 +167,11 @@ def routing(r):
     unassigned = [n for n in agents if not any(n in roles[x]["agents"] for x in ROLES) and eff.spawnable(n)]
     if unassigned:
         lines.append(f"- Other agents: {', '.join(described(r, n, eff) for n in unassigned)}.")
-    blocked = [f"`{n}`" for n in agents if not eff.spawnable(n)]
+    # omp refuses a switched-off agent at spawn and names the enabled ones, so only a model missing from its catalog,
+    # which the task tool still offers, needs a line.
+    blocked = [f"`{n}`" for n in agents if n in eff.unavailable and n not in eff.off]
     if blocked:
-        lines.append(f"- Switched off in omp or missing from its catalog, so not spawnable: {', '.join(blocked)}.")
+        lines.append(f"- Missing from omp's model catalog, so not spawnable: {', '.join(blocked)}.")
     paired = reviewers(r, eff)
     pairs = "; ".join(f"{either(f'`{n}`' for n in authors)} work goes to `{rev}`" for rev, authors in paired.items())
     covered = {n for authors in paired.values() for n in authors}

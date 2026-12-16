@@ -76,6 +76,13 @@ family = "anthropic"
 thinking = "medium"
 note = "fast"
 
+[agents.sol]
+model = "openai-codex/gpt-6.1-sol"
+label = "GPT-6.1 Sol"
+family = "openai"
+thinking = "medium"
+note = "slower, and weaker on judgment than opus or astra"
+
 [agents.fable]
 model = "anthropic/claude-fable-5-2"
 label = "Claude Fable 5.2"

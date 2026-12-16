@@ -95,7 +95,7 @@ class SwitchedOff(InstallCase):
         self.assertEqual(p.returncode, 0, p.stdout)
         routing = self.installed("AGENTS.md")
         self.assertIn("Hard systems work: no agent is enabled; the default author takes it.", routing)
-        self.assertIn("Switched off in omp or missing from its catalog, so not spawnable: `astra`.", routing)
+        self.assertNotIn("astra", routing)
         self.assertTrue(os.path.isfile(os.path.join(self.omp, "agents", "astra.md")))
         notes = [line for line in self.lines(p, "NOTE") if "astra" in line]
         self.assertEqual(len(notes), 1, p.stdout)
@@ -135,7 +135,7 @@ class SwitchedOff(InstallCase):
         self.assertEqual(p.returncode, 0, p.stdout)
         routing = self.installed("AGENTS.md")
         self.assertNotIn("Other agents", routing)
-        self.assertIn("not spawnable: `astra`, `spare`.", routing)
+        self.assertNotIn("spare", routing)
 
     def test_authors_without_a_reviewer_are_told_so(self):
         """Bug: once one author has a reviewer of another family, authors with none get no instruction about review."""
@@ -152,7 +152,9 @@ class Catalog(InstallCase):
         p = self.install(omit=("openrouter/meta/muse-spark-1.3-contributor",))
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertTrue([line for line in self.lines(p, "WARN") if "muse" in line], p.stdout)
-        self.assertIn("- Bulk reading: no agent is enabled; the default author takes it.", self.installed("AGENTS.md"))
+        routing = self.installed("AGENTS.md")
+        self.assertIn("- Bulk reading: no agent is enabled; the default author takes it.", routing)
+        self.assertIn("- Missing from omp's model catalog, so not spawnable: `muse`.", routing)
 
 
 class Pinned(InstallCase):
