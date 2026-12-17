@@ -67,6 +67,13 @@ family = "openai"
 thinking = "high"
 note = "builds only when Nate names it"
 
+[agents.astra-medium]
+model = "openai-codex/gpt-6.3-astra"
+label = "GPT-6.3 Astra (medium)"
+family = "openai"
+thinking = "medium"
+note = "only when Nate names Astra on medium"
+
 [agents.astra-xhigh]
 model = "openai-codex/gpt-6.3-astra"
 label = "GPT-6.3 Astra (xhigh)"
