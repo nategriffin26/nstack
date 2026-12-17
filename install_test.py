@@ -21,6 +21,7 @@ ROLES = {
     "author": ("Default author", "implementation and review", ["opus"]),
     "systems": ("Hard systems work", "complex debugging and concurrency", ["astra"]),
     "taste": ("Taste-critical work", "anything visual", ["opus"]),
+    "critic": ("Critics", "one verdict on another family's work", ["astra", "opus"]),
     "implementer": ("Medium and easy tasks", "bounded fixes and tests", ["sonnet"]),
     "reader": ("Bulk reading", "extraction of large logs", ["muse"]),
     "research": ("Research lanes", "one research lane each", ["researcher"]),
@@ -107,7 +108,7 @@ class SwitchedOff(InstallCase):
         p = self.install("task:\n  disabledAgents: [astra]\n")
         self.assertEqual(p.returncode, 0, p.stdout)
         routing = self.installed("AGENTS.md")
-        self.assertIn("no agent of another family holds a role, so run a fresh `opus` critic", routing)
+        self.assertIn("no critic of another family is enabled, so run a fresh `opus` critic", routing)
         self.assertNotIn("work goes to `astra`", routing)
 
     def test_off_reader_is_not_offered_to_authors(self):
@@ -143,8 +144,32 @@ class SwitchedOff(InstallCase):
         self.assertEqual(p.returncode, 0, p.stdout)
         routing = self.installed("AGENTS.md")
         self.assertIn("`gem` work goes to `opus`", routing)
-        self.assertIn("for `opus` or `sonnet` work no agent of another family holds a role, so run a fresh `opus` critic",
+        self.assertIn("for `opus` or `sonnet` work no critic of another family is enabled, so run a fresh `opus` critic",
                       routing)
+
+class CrossFamily(InstallCase):
+    def test_opus_work_goes_to_astra_and_astra_work_to_opus(self):
+        """Bug: critics came only from builder roles, so once Astra left them Opus reviewed Opus."""
+        agents = {**AGENTS,
+                  "opus-xhigh": ("anthropic/claude-opus-5-5", "Claude Opus 5.5 (xhigh)", "anthropic", "high", None),
+                  "astra-xhigh": ("openai-codex/gpt-6-astra", "GPT-6 Astra (xhigh)", "openai", "high", None)}
+        roles = {**ROLES, "systems": ("Hard systems work", "complex debugging and concurrency", ["opus"]),
+                 "critic": ("Critics", "one verdict on another family's work", ["astra", "astra-xhigh", "opus", "opus-xhigh"])}
+        p = self.install(roles=roles, agents=agents)
+        self.assertEqual(p.returncode, 0, p.stdout)
+        routing = self.installed("AGENTS.md")
+        self.assertIn("`opus`, `sonnet` or `opus-xhigh` work goes to `astra` (`astra-xhigh` for a deep review)", routing)
+        self.assertIn("`astra` or `astra-xhigh` work goes to `opus` (`opus-xhigh` for a deep review)", routing)
+        self.assertNotIn("same-family critic", routing)
+
+    def test_no_enabled_critic_means_no_review(self):
+        """Bug: with every critic off, the role list hands review to the default author while routing says none."""
+        p = self.install("task:\n  disabledAgents: [astra, opus]\n",
+                         roles={**ROLES, "author": ("Default author", "implementation", ["sonnet"])})
+        self.assertEqual(p.returncode, 0, p.stdout)
+        routing = self.installed("AGENTS.md")
+        self.assertIn("- Critics: no agent is enabled. ", routing)
+        self.assertIn("say in your report that the change had no review", routing)
 
 class Catalog(InstallCase):
     def test_model_missing_from_catalog_warns(self):
@@ -173,7 +198,7 @@ class Pinned(InstallCase):
         self.assertEqual(p.returncode, 0, p.stdout)
         routing = self.installed("AGENTS.md")
         self.assertNotIn("work goes to `astra`", routing)
-        self.assertIn("fresh `opus` critic", routing)
+        self.assertIn("no critic of another family is enabled", routing)
 
 
 class Privacy(InstallCase):

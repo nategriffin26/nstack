@@ -135,7 +135,7 @@ def main():
     ap.add_argument("--checks", help="markdown file, one '- ' line per binary check")
     ap.add_argument("--context", required=True, help="text, or a path to a file holding it")
     ap.add_argument("--dimensions", default=DEFAULT_DIMENSIONS)
-    ap.add_argument("--judges", default="opus,sol", help="comma list of roster agent names")
+    ap.add_argument("--judges", default="opus,astra", help="comma list of roster agent names")
     ap.add_argument("--roster", default=DEFAULT_ROSTER, help="roster.toml whose agents are the judges")
     ap.add_argument("--seed", default="0")
     ap.add_argument("--out", required=True)

@@ -2,7 +2,7 @@
 
 [roles.author]
 title = "Default author"
-does = "implementation, cross-file refactoring, frontend, product writing, review and synthesis"
+does = "implementation, cross-file refactoring, frontend, product writing and synthesis"
 agents = ["opus"]
 
 [roles.systems]
@@ -14,6 +14,11 @@ agents = ["opus"]
 title = "Taste-critical work"
 does = "anything remotely visual (screens, layout, navigation, transitions, drawings, images, icons), including bugs and debugging in it, plus motion, audio, UX and product direction"
 agents = ["opus"]
+
+[roles.critic]
+title = "Critics"
+does = "one fresh `skill://nstack-review` verdict on another model family's work"
+agents = ["astra", "astra-xhigh", "opus", "opus-xhigh"]
 
 [roles.implementer]
 title = "Medium and easy tasks"
@@ -60,14 +65,14 @@ model = "openai-codex/gpt-6.3-astra"
 label = "GPT-6.3 Astra"
 family = "openai"
 thinking = "high"
-note = "only when Nate names it"
+note = "builds only when Nate names it"
 
 [agents.astra-xhigh]
 model = "openai-codex/gpt-6.3-astra"
 label = "GPT-6.3 Astra (xhigh)"
 family = "openai"
 thinking = "xhigh"
-note = "only when Nate names Astra and the job is hard or open-ended"
+note = "builds only when Nate names Astra and the job is hard or open-ended"
 
 [agents.sonnet]
 model = "anthropic/claude-sonnet-5-5"

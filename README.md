@@ -121,7 +121,7 @@ omp's own agent settings decide which roster agents are on and which model each 
 
 1. **Fork and clone** it anywhere; the installer links from wherever the repository sits. `git grep -n "Projects/nstack\|Dross Settings"` lists the lines that name my path and my model settings page.
 2. **Put your name in.** `git grep -n Nate` finds every mention. Swap my phone, Mac and data for the places you check your own work.
-3. **Pick your models.** `roster.toml` maps roles (author, systems, taste, implementer, reader, research, verify) to agents and agents to models from `omp models`; `family` decides which models review each other.
+3. **Pick your models.** `roster.toml` maps roles (author, systems, taste, critic, implementer, reader, research, verify) to agents and agents to models from `omp models`; `family` decides which critic reviews whose work.
 4. **Install and probe.** Run a fresh omp session on an ordinary-looking task in a scratch repo, and judge it by what the agent actually read, ran and changed, not by what it says it followed.
 
 Keep `omp-rules.md` short. Every session carries it. Put details in the skill that needs them.
