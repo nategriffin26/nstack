@@ -122,11 +122,11 @@ family = "anthropic"
 thinking = "high"
 
 [agents.neon]
-model = "openrouter/google/gemini-4-neon"
-label = "Gemini 4 Neon (OpenRouter)"
+model = "stencil/google/gemini-4-neon"
+label = "Gemini 4 Neon (omp pass)"
 family = "google"
 thinking = "high"
-note = "only when Nate names it; paid OpenRouter API, never Antigravity"
+note = "only when Nate names it; omp pass (Stencil Pro), never Antigravity"
 
 [agents.fable-xhigh]
 model = "anthropic/claude-fable-5-2"
@@ -136,8 +136,8 @@ thinking = "xhigh"
 note = "only when Nate names it"
 
 [agents.neon-xhigh]
-model = "openrouter/google/gemini-4-neon"
-label = "Gemini 4 Neon (xhigh, OpenRouter)"
+model = "stencil/google/gemini-4-neon"
+label = "Gemini 4 Neon (xhigh, omp pass)"
 family = "google"
 thinking = "xhigh"
-note = "only when Nate names it; paid OpenRouter API, never Antigravity"
+note = "only when Nate names it; omp pass (Stencil Pro), never Antigravity"
