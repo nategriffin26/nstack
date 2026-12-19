@@ -1,4 +1,4 @@
 {
-  "models": ["openrouter/meta/muse-spark-1.3-contributor"],
+  "models": ["openrouter/meta/muse-spark-1.3-contributor", "opencode-zen/muse-spark-1.3-contributor-free"],
   "inputs": "/tmp/public-inputs"
 }

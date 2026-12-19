@@ -27,8 +27,8 @@ agents = ["sonnet"]
 
 [roles.reader]
 title = "Bulk reading"
-does = "extraction and summarizing of public or made-up material only (web pages, public repos, papers, fixtures), because Meta trains on what Muse is sent: copy the inputs into /tmp/public-inputs/<job>/ first, the only folder muse can read or write; Nate's files, logs, sessions, messages and private repos go to sonnet"
-agents = ["muse"]
+does = "reading, extraction, summarizing and mapping code, logs, docs or pages with file:line or URL evidence, Nate's material included (DeepSeek on the omp pass is opted out of training)"
+agents = ["deepseek"]
 
 [roles.research]
 title = "Research lanes"
@@ -102,17 +102,17 @@ family = "anthropic"
 thinking = "high"
 note = "only when Nate names it"
 
-[agents.muse]
-model = "openrouter/meta/muse-spark-1.3-contributor"
-label = "Muse Spark 1.3 Contributor"
-family = "meta"
-thinking = "medium"
-note = "near-free"
+[agents.deepseek]
+model = "stencil/deepseek/deepseek-v4.1-flash"
+label = "DeepSeek V4.1 Flash (omp pass)"
+family = "deepseek"
+thinking = "high"
+note = "fast, near-free on the omp pass"
 
 [agents.researcher]
-model = "anthropic/claude-sonnet-5-5"
-label = "Claude Sonnet 5.5"
-family = "anthropic"
+model = "stencil/deepseek/deepseek-v4.1-flash"
+label = "DeepSeek V4.1 Flash (omp pass)"
+family = "deepseek"
 thinking = "high"
 
 [agents.verifier]
