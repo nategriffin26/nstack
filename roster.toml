@@ -41,21 +41,21 @@ does = "re-reads the pages cited by specific skill://nstack-research claims and 
 agents = ["verifier"]
 
 [agents.opus]
-model = "anthropic/claude-opus-5-5"
-label = "Claude Opus 5.5"
+model = "anthropic/claude-opus-5-6"
+label = "Claude Opus 5.6"
 family = "anthropic"
 thinking = "high"
 
 [agents.opus-medium]
-model = "anthropic/claude-opus-5-5"
-label = "Claude Opus 5.5 (medium)"
+model = "anthropic/claude-opus-5-6"
+label = "Claude Opus 5.6 (medium)"
 family = "anthropic"
 thinking = "medium"
 note = "bounded, well-specified work that genuinely needs only medium"
 
 [agents.opus-xhigh]
-model = "anthropic/claude-opus-5-5"
-label = "Claude Opus 5.5 (xhigh)"
+model = "anthropic/claude-opus-5-6"
+label = "Claude Opus 5.6 (xhigh)"
 family = "anthropic"
 thinking = "xhigh"
 note = "hard, open-ended or high-stakes work that genuinely needs xhigh, or when Nate asks"
@@ -82,8 +82,8 @@ thinking = "xhigh"
 note = "builds only when Nate names Astra and the job is hard or open-ended"
 
 [agents.sonnet]
-model = "anthropic/claude-sonnet-5-5"
-label = "Claude Sonnet 5.5"
+model = "anthropic/claude-sonnet-5-6"
+label = "Claude Sonnet 5.6"
 family = "anthropic"
 thinking = "medium"
 note = "fast"
@@ -116,8 +116,8 @@ family = "deepseek"
 thinking = "high"
 
 [agents.verifier]
-model = "anthropic/claude-sonnet-5-5"
-label = "Claude Sonnet 5.5"
+model = "anthropic/claude-sonnet-5-6"
+label = "Claude Sonnet 5.6"
 family = "anthropic"
 thinking = "high"
 
