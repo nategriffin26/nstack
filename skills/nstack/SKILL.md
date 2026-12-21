@@ -23,7 +23,7 @@ Start with the question the view answers. Remove what he already knows. Study re
 
 A lab is where Nate shapes the design by trying it. Choose the medium for the decision. Show the decisive moment first. Let him try each alternative on the same real material, feel the difference and comment there. Put continuous controls on the thing they change. Explain the cause or tradeoff he can't see, never how to use the page.
 
-Read `~/Projects/context-projects/labs/_shared/SPEC.md` and its `README.md` before building a lab. Keep the tapped choice still; a default isn't his vote.
+Read `~/Projects/context-projects/labs/_shared/SPEC.md` and its `README.md` before building a lab. One lab holds a decision until what he chose is built; a later round goes in the same lab. Keep the tapped choice still; a default isn't his vote.
 
 ## Design
 
