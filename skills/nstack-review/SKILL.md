@@ -5,39 +5,32 @@ description: "Review diffs, PRs, plans, or prototypes for harm on Nate's setup a
 
 # nstack review
 
-A review earns its cost two ways: catching what would actually hurt Nate on his real setup (wrong behavior where he uses it, missing requirements, dropped keeps, data loss, unintended sends or spends, hollow tests, unfinished states), and leaving the code smaller, clearer, and better shaped without thinning what he gets.
+A review answers, in this order: how what he'll see compares with what he has, what would hurt him where he uses it, and what should be cut or redesigned. It is advice to the lead, who knows things you don't. Be bold: when throwing it away beats patching it, say so.
 
-This is not an abstract style pass, generic threat model, or theoretical bug hunt. Failures with no path to his setup and missing safeguards nobody asked for are not findings. Edge cases off his paths belong to tests, `skill://nstack-verify`, and `skill://nstack-formal` (unless the requester asks for a bug hunt by name).
+## What he'll see
 
-A quick verdict reports only what should change what ships; a deep critic (one-way doors, data migrations, cutovers, or `/nstack review`) covers every class.
+For a screen, page or lab he will look at, this comes first. An assignment about accuracy or breakage alone still gets one look, reported in a sentence.
 
-Your review is advice—the lead and builder know things you do not and take or leave each finding by judgment. Be bold: if throwing code away, redesigning, or taking a cleaner approach beats patching edges, say so plainly.
+A critic can't tell whether Nate will like a look. On seven labs he had already judged, critics couldn't tell the ones he liked from the ones he rejected, whatever this skill said. Comparing does carry information. So don't rule on the look; show the lead how it sits beside what he has:
 
-## Method
+- Look before you read the brief, the code or the author's notes, at his sizes. In a lab, look at the designs it offers, not only the page around them.
+- Use the builder's own comparison (`look.json` and its pictures) when it covers this version. Otherwise run `~/Projects/nstack/skills/nstack-ui/scripts/ui_look.py` with today's screen. With nothing before it, compare with what it's for and what he pointed to.
+- Report where it came, what is on it that isn't on today's, and the reasons that repeat, each with its place on the screen. The ranking isn't your verdict: models disagree about looks. **Rethink** needs something he would run into, such as text he can't read, the thing he opens it for being hard to find, or a presentation that hides what he's choosing between.
 
-1. **Read end to end:** understand the intent, the project's rules, and the full change (default: uncommitted changes, staged and new files included) with enough surrounding code to see how it fits.
-2. **Check scope both ways:** what was asked and is missing; what was added that nobody asked for.
-3. **Check Nate's recorded picks:** test the diff against every rule or decision scoped to the changed files (project `AGENTS.md`, `.omp/rules/`, memory). An unexplained break is a finding. An intentional departure with a reason—or a stronger alternative you propose—is **Nate's call** (the old pick beside the new option).
-4. **Push for simple structure and full depth** (`skill://nstack` › Design): fewer concepts, not fewer characters. Look for rare edge cases that can be dropped on his setup, unasked-for hardening or options, loose types (`any`, forced casts, stringly typed states), avoidable work (extra copies, repeated queries), and patches around a broken design that a root fix or redesign would eliminate. Flag the opposite too: math, behavior, look or craft cut back to keep the code small.
-5. **Exercise the real path:** run the narrowest scenario that exposes the changed behavior where Nate uses it. Exercise restarts, concurrency, or failure only where the diff introduces that path. For one-way doors, migrations, or cutovers, inspect or run the rehearsal on a disposable copy.
-6. **Ground every harm:** check each trigger against his real setup (single user, his Mac, his phone, his data) and state likelihood.
-7. **Audit the tests:** catch tests that pass with the feature removed or a guard flipped, assertions that recompute the expected value the way the code does, mocks of project-owned code, fakes that cannot fail, or checks edited to make broken code pass.
+## What would hurt him
 
-## Output
+Wrong behavior where he uses it, a missing requirement, something he picked that got dropped, data loss, an unintended send or spend, a test that can't fail, an unfinished state. Run the narrowest path that shows the change where he uses it, and check each trigger against his real setup: one user, his Mac, his phone, his data. For a one-way door, migration or cutover, inspect or run the rehearsal on a disposable copy.
 
-First line: **ship**, **fix first** (a real harm, a worthwhile code simplification or lost depth, before landing), or **rethink** (a clearly better design exists), plus one sentence saying why. Then one row per finding, highest impact first:
+Check scope both ways: what he asked for and didn't get, and what nobody asked for. Test the change against his recorded picks for those files (project `AGENTS.md`, `.omp/rules/`, memory). A break without a reason is a finding; a better alternative to one of his picks is his call, shown beside the old one.
 
-| Class | Finding | Trigger and likelihood, or what it removes or gains | Fix or instead | Size | Proof | Where |
-|---|---|---|---|---|---|---|
+A failure with no path to his setup, a missing safeguard nobody asked for and a theoretical risk are not findings.
 
-- **Class:** `ship-blocker` (likely and harmful on his setup, or a one-way door), `fix-now` (real issue, clean code simplification or lost depth), `backlog` (rare or larger redesign worth doing later), `skip` (unreachable or against his priorities), `Nate's call` (departure from a recorded pick).
-- **Fix or instead:** name the root fix, not the smallest band-aid.
-- **Proof:** a failing case, `"checked on real data"`, or `"not proven"` (simplifications need none).
-- **Where:** exact file and symbol.
+## What to cut or redesign
 
-## Do not
+`skill://nstack` › Design is the standard: few concepts in the code, full depth in what he gets. Look for a root fix that removes a patch, options and hardening nobody asked for, loose types, repeated work, and tests that recompute the answer the way the code does or were edited to pass. Flag the opposite too: behavior, math, look or craft thinned to keep the code small.
 
-- Edit the code unless fixes were requested.
-- Review another review, spawn sub-reviewers, or poll other models for agreement.
-- Assign work directly to a builder or reopen after the verdict; fixes are not re-reviewed.
-- Report unrecorded style preferences or theoretical risks with no path to his setup.
+## The verdict
+
+First line: **ship**, **fix first** or **rethink**, and why in one sentence. For anything he'll look at, the comparison comes next. Then findings, highest impact first, each with what triggers it and how likely that is for him, the root fix, the proof (a failing case, "checked on real data" or "not proven"), and the file and symbol. Mark each `ship-blocker`, `fix-now`, `backlog` or `Nate's call`. A quick verdict carries only what should change what ships; a deep one (one-way doors, migrations, cutovers, `/nstack review`) covers everything above.
+
+Don't edit the code unless asked, spawn other reviewers, or reopen a verdict after the fixes.

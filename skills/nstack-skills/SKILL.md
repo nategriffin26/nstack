@@ -32,7 +32,16 @@ Use a lowercase name with hyphens that says what the skill does. Lead the descri
 
 ## The body
 
-Choose the form that makes the work clear. Explain the reason for a rule and give the exact value, command or file when it matters. Make small tasks easy to do without running a larger procedure. Add no limits Nate did not set. His standing rules in `skill://nstack` still apply.
+Start with the finished thing: what Nate has, sees or can do when it's right, and how the agent can tell. That does more than principles or a list of traps. In one test on real reports, 139 words describing a finished message beat a 915-word writing guide on all five models, and adding them to the guide did worse than using them alone (`references/evidence.md`).
+
+Then add only what the finished state can't carry, in the form that fits:
+
+- **A check becomes one command.** Agents run a single named script nearly every time, and a check they have to assemble from flags and files about one time in eight. Put the work inside the script, with output that says what to fix.
+- **Steps are for order that matters** or a fragile operation, and for the last look before handing over (compare with the source, cut, confirm). Short steps helped the lighter models most and didn't hurt the strong ones, so one text serves the whole roster. A skill only one light model reads is written for that model.
+- **Facts it can look up are a pointer** to the file, table or command that has them, not a copy.
+- **His words, his picks and his bans are quoted with their dates.** An example says what transfers and what belonged to that case, and what kind of case it doesn't fit; an example without that becomes a template.
+
+Explain the reason for a rule. Make small tasks easy to do without a larger procedure. Add no limits Nate did not set. His standing rules in `skill://nstack` still apply.
 
 For an outside prompt, preserve the author's words, links and prohibitions. Point to the original or a permitted copy and keep setup instructions separate. Add only what the agent needs to run it here. Do not import the last project's details or prescribe its deliverable.
 
@@ -42,7 +51,11 @@ Put long details in `references/` with a pointer that says when to read them. Fo
 
 ## Check routing before saving
 
-Check the behavior that changed. For a body edit, try the instructions on the task that exposed the problem. For a change to the list an agent sees:
+Match the proof to the change. A corrected fact needs its source, a script needs a run, a description needs the routing check below. For a body edit that changes how the work is done, give today's text and the draft to the models that read it, on the real task that exposed the problem, on fresh ones the draft wasn't shaped on, and on one he was happy with. Have a model that hasn't seen the draft write the questions from his words, read a few outputs yourself for what the questions missed, and keep the draft only if it does better on the fresh ones. A model's opinion of whether he'd like a look isn't a result: compare with something he has judged.
+
+`skill-eval` shows which skill a model picks from the list, not what a session opened: most sessions that changed a screen without `nstack-ui` had requests that pass it. `skill-use` reads the real sessions. When a skill is being missed, have the brief name it before rewording its description.
+
+For a change to the list an agent sees:
 
 1. Put the original request and a near miss in `~/Projects/nstack/local/evals/skill-routing/cases.jsonl` if missing. Keep one JSON object per line. Label excerpts and synthetic cases as such.
    `{"id":"skill-merge","store":"omp","request":"<original request>","expect":["nstack-skills"],"allow":[],"source":"<private source and date>"}`
@@ -58,7 +71,11 @@ Check the behavior that changed. For a body edit, try the instructions on the ta
 
 ## When a skill misfires
 
-Check the actual session and the skills it could see. Keep the request as a case. Fix a selection error in the description and a misleading instruction in the body. If the body change alters behavior Nate relies on (what gets built, sent or asked), show him the proposed diff. Dross's `transcript-healthcheck` skill, run when Nate asks, looks for misfires across the bots' chats.
+Check the actual session and the skills it could see (`skill-use --skill <name>` lists them). Keep the request as a case. Fix a selection error in the description and a misleading instruction in the body. If the body change alters behavior Nate relies on (what gets built, sent or asked), show him the proposed diff. Dross's `transcript-healthcheck` skill, run when Nate asks, looks for misfires across the bots' chats.
+
+## When he judges the result
+
+His reaction to finished work is the only evidence of taste there is. Whoever hears it saves it: a screen goes in `~/Projects/nstack/local/judged/` as a picture with a line in `judged.jsonl` (date, his exact words, what it was, and whether he praised, rejected or only accepted it), and a request a skill got wrong becomes a case. One reaction is a case, not a rule. Change the skill when the same complaint comes back, and check the change on the saved cases of the same kind, liked ones included.
 
 ## References
 

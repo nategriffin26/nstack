@@ -5,51 +5,36 @@ description: "Write prose anyone reads beyond a few lines without AI tropes, wor
 
 # Writing
 
-Write prose Nate or another person can scan on a phone: plain words, concrete facts, no internal agent shorthand, and no habits that read as generated.
+Someone who wasn't there reads it once, usually on a phone, and comes away knowing what is different for them, how sure you are, and what they have to do. Everything below serves that.
 
-The standing rules in `omp-rules.md` set the floor; this skill carries the craft, the pass, and the offline linter (`scripts/prose_lint.py`).
+## What a finished one looks like
 
-## Core principles
+**A message or report to Nate** (chat, `DONE.txt`, a status page). The first sentence says what is different for him now. If he has to do or decide something, that comes next, before any proof. Then whether it works, from what was seen to happen, and what nobody has checked yet. Things are called what he calls them: an app, a screen, a button. What he asked for comes with its link or file. Job names, branches, commits and test counts are there only when he would act on them; in a `DONE.txt` they go below the outcome, for the agent who needs them.
 
-1. **Front-load everything.** Use the inverted pyramid at every level: document, section, paragraph, sentence. Put the outcome, answer, or action first, then the evidence, then background only if it changes a decision.
-2. **Two languages: working vs. reporting.** Agents compress long runs into internal shorthand (*"15/15 green"*, *"gate holds"*, *"lane 3 converged"*, coined nicknames). Keep that inside working notes and tool calls. Write human-facing output anew so a reader who never saw the session carries zero translation cost.
-3. **Normal English parts of speech.** Never verbify nouns or stack noun/verb-ambiguous words (*"the root sizes the work"*, *"the check witnesses the invariant"*, *"fix flag check target"*). Use the ordinary verb (*"sets the size of"*, *"proves"*, *"blocks"*, *"affects"*).
-4. **Every sentence earns its space with a fact.** A sentence that adds a new abstract noun without a new concrete fact (name, number, cause, quote, path, or next step) is hollow: supply the fact or cut it. Keep real proper names and exact numbers instead of *"a user"* or *"several"*. Repeat the same noun across adjacent sentences instead of synonym-cycling.
-5. **Precision guardrail and escape hatch.** Prefer plain words over unexplained jargon, and test tough phrasing against a smart non-native English reader. Keep an established technical term when it is the most precise choice, and define it in one sentence if the reader may not know it. Never edit quotes, Nate's own words, code, identifiers, commands, or required formats for style. Break any rule here before writing something awkward or barbarous (Orwell).
-6. **Formatting is structure, not emphasis.** Use sentence case in headings (under ~65 chars, naming the topic). Skip bold and italics for emphasis; bold only literal UI controls (`select Save`) or the one anchor a skimming reader must spot. Vary sentence length naturally (aim for ~15–22 words, rarely over 30) and keep one idea per short paragraph (1–4 sentences).
+**A research note.** The answer to the question he asked, then why, with each claim linked to the page it came from. Vendor claims, single reports and your own inferences are marked as such. What the evidence can't settle is a finding.
 
-## The pass (tiered by stakes)
+**A brief for another agent.** The outcome and why, in Nate's words where you have them, what is settled, what is open, exact inputs, and what proof to bring back. The agent can tell his decisions from his asides and from your guesses.
 
-Heavy style rules during drafting flatten substance and create caricature. Separate substance from editing when the text is longer than a few lines:
+**Docs and a README.** The reader can do the thing by following it, in order, with commands that run. What it is and who it's for come first.
 
-- **Short text** (a chat reply, a commit message, a few lines): write directly in plain English with the core principles in mind. No separate pass needed.
-- **Saved or long text** (report, `DONE.txt`, research note, doc, README, brief, email draft, product copy):
-  1. **Draft for substance first** (facts, numbers, causes, links, decisions) without fussing over style.
-  2. **Run the linter** on the file (or stdin):
-     `python3 ~/Projects/nstack/skills/nstack-writing/scripts/prose_lint.py <file>`
-     High-precision `[flag]` hits are almost always fixed; `[review]` hits are judgment calls.
-  3. **Do one edit pass** against `references/catalog.md`: replace each real hit with the concrete claim underneath (number, cause, source, next step) or delete the sentence. Never swap a tell word for its synonym.
-  4. **Check for loss:** every fact, qualification, number, link, confidence label, and required format is intact.
-  One edit pass only; polishing in loops flattens voice.
-- **High-stakes public prose** (blog posts, essays, launch copy, personal site pages):
-  1. Write a style-stripped **brief** first (thesis, real facts, numbers, quotes, anecdotes; input substance > output length).
-  2. Draft from the brief (for Nate's essay voice, also load `styles/clear-human` from nbrain).
-  3. Run `prose_lint.py` plus one fresh-pass edit (or a separate editor subagent with only the draft, the brief, and this skill so working-session dialect cannot bleed through), and read it as if aloud for rhythm.
+**A commit message.** A subject that names the change. Then what was wrong, its cause, the reason for a choice that isn't obvious, with its evidence, and the exact conditions the change holds under. Every claim comes from the diff or a source you can name.
 
-## Highest-frequency traps (quick list)
+**Copy inside a product.** The words a control or a state needs and no more. If a sentence explains how the interface works, the design is what needs changing.
 
-Full 28-item catalog with plain replacements lives in `references/catalog.md`. Watch these on every draft:
+**Public prose under Nate's name.** Start from a brief of real facts, numbers and stories with no style in it. For his essay voice load `styles/clear-human` from nbrain.
 
-- **Uncommon verbifications & POS stacks:** *"sizes the work"*, *"witnesses the invariant"*, *"gates the merge"*, *"surfaces the gap"*, *"impacts latency"*, *"fix flag check target"*.
-- **Working-dialect bleed:** *"all green"*, *"spine landed"*, *"the gate holds"*, *"as requested"*, *"used to be"*, internal lane/job/ledger names.
-- **Hollowness & avoided nouns:** new abstract nouns with no new verifiable fact; *"several/many"* where you have the number; synonym cycling instead of repeating the real noun.
-- **Reflexive contrasts & wind-ups:** *"It's not X, it's Y"*, *", not in 600 posts"*, *"Here's the thing:"*, *"This matters because"*, *"Crucially,"*, *"The result? ..."*, *"That's it."*
-- **Participle tails & copula avoidance:** *", highlighting/underscoring/ensuring…"*; *"serves as / stands as"* → *"is"*.
-- **Consultancy & promo filler:** `"delve"`, `"tapestry"`, `"leverage"`, `"utilize"`, `"seamless"`, `"robust"`, `"powerful"`, `"elegant"`, `"comprehensive"`, `"pivotal"`, `"testament"`, `"playbook"`, `"unlock"`, `"load-bearing"`, `"quietly"`, `"smoking gun"`, `"honest numbers"`.
-- **Formatting tells:** bold-lead bullets restated by the next sentence, slogan/explaining headings (*"Why"*, *"How it works"*, *"Verdict: …"*), em dashes carrying main clauses, arrows replacing verbs in prose, uniform sentence lengths and default triads.
+Every kind: each thing is said once, and each claim carries its name, number or cause. Ordinary words are used the ordinary way, so nouns stay nouns and team shorthand stays in your notes. A technical term stays when it is the exact one, explained once if the reader may not know it. Quotes, Nate's own words, code, commands and required formats are never edited for style. Break any of this before writing something awkward.
+
+## Before you hand it over
+
+1. Check each sentence against its source. If the source doesn't say it, or says it less firmly, fix the sentence.
+2. Read it as the person who never saw the work. Cut what they'd skip and what they already know.
+3. For anything saved or longer than a few lines, run `python3 ~/Projects/nstack/skills/nstack-writing/scripts/prose_lint.py <file>`. A `[flag]` is nearly always worth fixing: put the fact underneath it in its place, or delete the sentence. A `[review]` is your call.
+4. Check that no fact, number, link, qualification or required section was lost.
+
+One pass of this. Polishing in loops flattens the voice.
 
 ## References
 
-- `references/catalog.md`: the full 28-item pattern catalog with plain replacements. Read during the edit pass on long or saved text.
-- `references/genres.md`: rules by document type (Diátaxis + Google Dev Docs for documentation, reporting-layer rules, commit messages, the 5-question copy test + runtime lists, and brief-first / voice-skill guidance). Read before writing docs, copy, or public pieces.
-- `scripts/prose_lint.py`: offline deterministic prose linter (`python3 scripts/prose_lint.py <file>` or `--json`).
+- `references/catalog.md`: 28 habits that read as generated, with plain replacements. Read it when the linter flags something you can't see, or for public prose.
+- `references/genres.md`: more on each kind, including documentation structure and the copy test.

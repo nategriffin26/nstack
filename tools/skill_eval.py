@@ -28,7 +28,7 @@ NBRAIN = HOME / "Projects" / "nbrain"
 BRAIN_CONTEXT = Path(os.environ.get("BRAIN_CONTEXT") or HOME / ".brain" / "context")
 OMP_AGENT = HOME / ".omp" / "agent"
 STORES = ("omp", "dross", "brain", "claude")
-ROUTER_MODEL = "anthropic/claude-opus-5-5"
+ROUTER_MODEL = "anthropic/claude-opus-5-6"
 ROUTER_TASK = (
     "You are the assistant in this session and have just received the user's message below. Before doing anything "
     "else, decide which of the skills listed above you would load for it. Reply with only a JSON object: "

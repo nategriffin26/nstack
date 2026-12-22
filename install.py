@@ -11,6 +11,7 @@ What it manages:
   ~/.omp/agent/extensions/<name>.ts       symlinks to extensions/*.ts (nstack-guard, brief)
   ~/.local/bin/web                        symlink to tools/web.py, the research tool the research skills call
   ~/.local/bin/skill-eval                 symlink to tools/skill_eval.py, the routing check nstack-skills calls
+  ~/.local/bin/skill-use                  symlink to tools/skill_use.py, what real sessions did with each skill
   ~/.local/bin/transcribe, pdf-text, ocr  symlinks to tools/transcribe.py, pdf_text.py, ocr.py (the extract-text skill)
   ~/.omp/agent/agents/<name>.md           one per roster agent, generated from roster.toml and agents/*.md
   ~/.omp/agent/AGENTS.md                  the "Subagent routing" section, generated from roster.toml
@@ -284,6 +285,7 @@ def links():
             + [(COMMANDS / p.name, p) for p in sorted((REPO / "commands").glob("*.md"))]
             + [(EXTENSIONS / p.name, p) for p in sorted((REPO / "extensions").glob("*.ts")) if not p.name.endswith(".test.ts")]
             + [(LOCAL_BIN / "web", REPO / "tools" / "web.py"), (LOCAL_BIN / "skill-eval", REPO / "tools" / "skill_eval.py"),
+               (LOCAL_BIN / "skill-use", REPO / "tools" / "skill_use.py"),
                (LOCAL_BIN / "transcribe", REPO / "tools" / "transcribe.py"),
                (LOCAL_BIN / "pdf-text", REPO / "tools" / "pdf_text.py"), (LOCAL_BIN / "ocr", REPO / "tools" / "ocr.py")])
 

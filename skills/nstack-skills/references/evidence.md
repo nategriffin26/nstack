@@ -39,3 +39,21 @@ Each rule in SKILL.md, the finding behind it, and where to read it. Writing rule
 
 - Agents copied a template's concrete values verbatim instead of adapting them. https://arxiv.org/html/2603.15401v1
 - Craft transfers as an articulated why plus an exact value. https://emilkowal.ski/ui/agents-with-taste
+
+## Say what finished looks like (measured here, December 2026)
+
+Real tasks, with model judges blind to which text produced what. Small samples: read the direction, not the decimals.
+
+- **A finished state beats principles, for this kind of task.** Four worker reports turned into a message for the person who asked, five models (Opus 5.6, GPT-6.3 Astra, Sonnet 5.6, DeepSeek V4.1 Flash, Gemini 4 Neon), six yes/no checks: the 915-word writing guide scored 2.5, 139 words describing the finished message 4.3, both together 4.0. With a short order of work added, 4.9. The steps raised DeepSeek by 1.3 and Opus by 0.1. No sign that this roster needs a version per model.
+- **Your own questions flatter your own draft.** Graded on questions a model wrote from the reader's own words, before seeing any draft, the first rewrite was level on messages and worse on commits. After one revision it was preferred on 48 of 64 fresh comparisons, over eight texts. Questions also miss things: four briefs that scored well had dropped a decision the reader keeps for himself, which only reading them showed.
+- **One command gets run.** Over a month of real sessions, a linter and a UI checker that are one command ran nearly every time their skill was opened. A comparison assembled from six flags and several files ran about one time in eight. Folded into the one command it ran in 4 of 4 trial builds, against 1 of 4. The skill text changed too, so the command isn't shown to be the only cause.
+- **A critic can't stand in for the person's taste.** On seven design pages he had already judged, critics couldn't tell liked from rejected with the current review skill, two rewritten ones or none. Showing a critic his other verdicts didn't help. Describing every page and then ranking them together agreed with him on 72 to 83% of twelve pairs, with a question written after the complaint, and it still missed one page he praised. On fresh builds the ranking changed with the judge and the wording.
+- **Picking from a list is not opening it in a session.** Most sessions that changed a screen without the UI skill had requests that pass the routing check. A skill the request names is opened nearly every time.
+
+What others measured since the November Wave:
+
+- The same guidance helps weaker models more and can cost strong ones: a skill library took GPT-6.2 Sol from 65.5% to 54.8% on 42 coding issues and Luna from 27.4% to 34.5% (one test, no interval given, by an OpenAI employee). https://www.randalolson.com/2026/12/12/superpowers-plugin-coding-agent/
+- A skill written for a strong model did worse than none in six of eight weak-model setups. https://arxiv.org/html/2611.18624v2
+- A new way of editing plus replaying five sets of past tasks cut regressions from 10.6% to 5.1%. Replaying only the tasks the old version passed wasn't enough: 18 of 22 unsafe edits got through. https://arxiv.org/html/2612.13341v1
+- Principles against a checklist, for the same skill, made no reliable difference on GPT-5.5 and DeepSeek V4-Flash. https://arxiv.org/abs/2605.31408 That fits the small gain from steps above and argues against rewriting skills for style alone.
+- Vendors now say to prune: OpenAI, "overly specific guidance can now hinder results where it previously helped", https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra; Anthropic ties how specific to be to how fragile the task is, https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
