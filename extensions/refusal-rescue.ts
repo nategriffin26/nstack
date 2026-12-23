@@ -13,6 +13,9 @@
  *   3. hide all     every tool result so far, and those notes, hidden.
  *   4. stop.
  *
+ * A message that reaches the session meanwhile, such as a finished background job, starts the next request by itself.
+ * That request is then the move, and nothing is sent.
+ *
  * Hiding is a rewind that forgets nothing: the calls and what the agent wrote stay in its context, so it never repeats a
  * send or a push it can no longer see, and only the text of the results is replaced in requests to that provider. The
  * session file keeps everything. omp's own `rewind` can't do this: only the model can call it, only after it called
@@ -32,6 +35,10 @@ const NAME = "refusal-rescue";
 const NOTES = "refusal-rescue-notes";
 /** The omp error flag for a request a provider's content filter blocked (AIError.Flag.ContentBlocked). */
 const CONTENT_BLOCKED = 0x8000;
+/** Refusals that omp neither flags nor words as "Refusal". "Request blocked" is all OpenAI says when it turns a request
+ * down. Dross's core reads the same errors as refusals (its apps/core/src/refusals/log.ts); one missing here is reported
+ * there with nothing done about it. */
+const REFUSED = /^Content flagged by safety filters|\bflagged as potentially violating our usage policy\b|\bcyber_policy\b|\bCodex error event: Request blocked\b/i;
 /** omp gives an event handler 30 s, and a refusal needs at most one answer from another model. */
 const OTHER_MODEL_MS = 25_000;
 
@@ -74,7 +81,8 @@ interface Message {
 export function refusalCategory(message: Message): string | undefined {
 	if (message.role !== "assistant" || message.stopReason !== "error") return undefined;
 	const type = message.stopDetails?.type;
-	const refused = type === "refusal" || type === "sensitive" || message.errorMessage?.startsWith("Refusal") || ((message.errorId ?? 0) & CONTENT_BLOCKED) !== 0;
+	const error = message.errorMessage ?? "";
+	const refused = type === "refusal" || type === "sensitive" || error.startsWith("Refusal") || REFUSED.test(error) || ((message.errorId ?? 0) & CONTENT_BLOCKED) !== 0;
 	if (!refused) return undefined;
 	const category = message.stopDetails?.category ?? "";
 	return /^[a-z_]{1,40}$/.test(category) ? category : "other";
@@ -162,9 +170,21 @@ export default function refusalRescue(pi: ExtensionAPI) {
 	const branch = (ctx: ExtensionContext) => ctx.sessionManager.getBranch() as unknown as { type: string; customType?: string; data?: Hidden; message?: Message }[];
 	const messagesOf = (ctx: ExtensionContext) => branch(ctx).flatMap(entry => (entry.message ? [entry.message] : []));
 
-	function log(ctx: ExtensionContext, outcome: "refused" | "working" | "stopped", { model, category, refusals, moves, verdict }: Incident) {
+	/** Whether something else has the session since `refused`: its model answered, was refused again (which gets its own
+	 * move) or was interrupted, or is about to answer a message that came in. A request that failed otherwise leaves the
+	 * session where it was. omp holds this extension's later events back until the handler for `refused` is done, so only the
+	 * session itself can tell. */
+	function goingAgain(ctx: ExtensionContext, refused: Message): boolean {
+		const entries = branch(ctx);
+		const at = entries.findLastIndex(({ message }) => message?.role === "assistant" && message.timestamp === refused.timestamp);
+		const later = at < 0 ? [] : entries.slice(at + 1);
+		return later.some(({ message }) => message?.role === "assistant" && (message.stopReason !== "error" || refusalCategory(message))) || (!ctx.isIdle() && later.some(({ type, message }) => type === "custom_message" || message?.role === "user"));
+	}
+
+	/** `repliedAt`: when the answer that makes it "working" was sent for. The line itself can come after a newer refusal. */
+	function log(ctx: ExtensionContext, outcome: "refused" | "working" | "stopped", { model, category, refusals, moves, verdict }: Incident, repliedAt?: number) {
 		const agent = ctx.agent?.kind ?? "main";
-		pi.logger.warn(NAME, { sessionId: ctx.sessionManager.getSessionId(), agent, provider: model.provider, model: model.id, category, refusals, moves, verdict, outcome });
+		pi.logger.warn(NAME, { sessionId: ctx.sessionManager.getSessionId(), agent, provider: model.provider, model: model.id, category, refusals, moves, verdict, outcome, repliedAt });
 	}
 
 	/** What people asked of this session; the latest ask can change the task, so all of it. */
@@ -210,7 +230,7 @@ export default function refusalRescue(pi: ExtensionAPI) {
 		const category = refusalCategory(message);
 		if (!category) {
 			if (!incident || message.stopReason === "error") return;
-			log(ctx, "working", incident);
+			log(ctx, "working", incident, message.timestamp);
 			last = incident;
 			incident = undefined;
 			return;
@@ -220,6 +240,11 @@ export default function refusalRescue(pi: ExtensionAPI) {
 		incident ??= await start(ctx, ctx.model, category);
 		incident.refusals++;
 		incident.refusedAt = refusedAt;
+		if (goingAgain(ctx, message)) {
+			if (!incident.moves.length) incident.moves = ["again"];
+			log(ctx, "refused", incident);
+			return;
+		}
 		const next = await nextMove(ctx, incident);
 		if (!next) {
 			log(ctx, "stopped", incident);
@@ -229,6 +254,7 @@ export default function refusalRescue(pi: ExtensionAPI) {
 		}
 		incident.moves = [...incident.moves, next.move];
 		log(ctx, "refused", incident);
+		if (goingAgain(ctx, message)) return;
 		pi.sendMessage({ customType: next.notes ? NOTES : NAME, content: next.note, display: true, attribution: "agent" }, { deliverAs: "followUp", triggerTurn: true });
 	});
 

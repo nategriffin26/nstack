@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 const MARK = "ZZMARK-quokka-7731";
 /** What the other company's model says as judge, how it stops, and what it is sent. */
-const other = { word: "MISFIRE", stopReason: "stop", prompts: [] as string[] };
+const other = { word: "MISFIRE", stopReason: "stop", prompts: [] as string[], reading: Promise.resolve() };
 mock.module("@oh-my-pi/pi-ai", () => ({
 	completeSimple: async (_model: unknown, { messages, tools }: { messages: { content: { text: string }[] }[]; tools?: unknown }) => {
 		if (tools) throw new Error("the other model must have no tools");
 		const prompt = messages[0].content[0].text;
 		other.prompts.push(prompt);
+		await other.reading;
 		return { stopReason: other.stopReason, content: [{ type: "text", text: prompt.includes("one word") ? other.word : "The count is 42." }] };
 	},
 }));
@@ -35,6 +36,8 @@ function session() {
 	const log: { outcome: string; moves: string[]; verdict?: string }[] = [];
 	const notes: string[] = [];
 	const ctx = {
+		idle: true,
+		isIdle: () => ctx.idle,
 		model: opus,
 		agent: { kind: "main" },
 		sessionManager: { getSessionId: () => "s", getBranch: () => entries },
@@ -51,11 +54,21 @@ function session() {
 		},
 		appendEntry: (customType: string, data: unknown) => entries.push({ type: "custom", customType, data }),
 	} as never);
-	const answer = (extra: Record<string, unknown>) =>
-		handlers.message_end({ message: { role: "assistant", timestamp: Date.now(), provider: ctx.model.provider, model: ctx.model.id, content: [], ...extra } }, ctx);
+	const answer = (extra: Record<string, unknown>) => {
+		const message = { role: "assistant", timestamp: Date.now(), provider: ctx.model.provider, model: ctx.model.id, content: [], stopReason: "stop", ...extra };
+		if (message.stopReason === "error") say({ role: message.role, timestamp: message.timestamp, stopReason: message.stopReason });
+		return handlers.message_end({ message }, ctx);
+	};
 	return {
-		log, notes, call, say,
+		ctx, log, notes, call, say,
 		refuse: () => answer({ stopReason: "error", stopDetails: { type: "refusal", category: "bio" }, errorMessage: `Refusal (bio): ${MARK}` }),
+		/** OpenAI's whole answer when it turns a request down; omp gives it no flag. */
+		block: () => answer({ stopReason: "error", errorMessage: "Codex error event: Request blocked. (code=invalid_request_error)", errorId: 0 }),
+		/** Something reaches the session and starts it. */
+		incoming: () => {
+			entries.push({ type: "custom_message", customType: "async-result" });
+			ctx.idle = false;
+		},
 		accept: () => answer({ stopReason: "stop" }),
 		shown: async () => {
 			const messages = entries.flatMap(entry => (entry.message ? [entry.message] : []));
@@ -65,7 +78,7 @@ function session() {
 	};
 }
 
-beforeEach(() => Object.assign(other, { word: "MISFIRE", stopReason: "stop", prompts: [] }));
+beforeEach(() => Object.assign(other, { word: "MISFIRE", stopReason: "stop", prompts: [], reading: Promise.resolve() }));
 
 describe("moves", () => {
 	test("a misfire is tried again as it was, and a refusal after other work starts over", async () => {
@@ -136,6 +149,69 @@ describe("moves", () => {
 		for (let time = 0; time < 4; time++) await refuse();
 		expect(JSON.stringify([log, notes])).not.toContain(MARK);
 	});
+});
+
+describe("a message that reaches the session while another model still reads", () => {
+	/** The model blocks, `meanwhile` happens before the other model answers, and omp then delivers what it held back. */
+	async function overtaken(run: ReturnType<typeof session>, meanwhile: () => void) {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		other.reading = promise;
+		const handled = run.block();
+		while (!other.prompts.length) await Bun.sleep(0);
+		meanwhile();
+		resolve();
+		await handled;
+	}
+
+	test.each(["MISFIRE", "GENUINE"])("is the move when the model answered it first, and the judge says %s", async word => {
+		other.word = word;
+		const run = session();
+		await overtaken(run, () => {
+			run.incoming();
+			run.say({ role: "assistant", timestamp: Date.now() + 1, stopReason: "stop", content: [] });
+			run.ctx.idle = true;
+		});
+		await run.accept();
+		expect(run.notes).toEqual([]);
+		expect(run.log.map(({ outcome, moves }) => [outcome, ...moves])).toEqual([["refused", "again"], ["working", "again"]]);
+	});
+
+	test("is the move while its answer is still on the way, and a refusal of it gets the next one", async () => {
+		const run = session();
+		await overtaken(run, run.incoming);
+		expect(run.notes).toEqual([]);
+		run.ctx.idle = true;
+		await run.block();
+		expect(run.notes).toHaveLength(1);
+		expect(run.log.at(-1)).toMatchObject({ outcome: "refused", refusals: 2, moves: ["again", "hide_newest"] });
+	});
+
+	test("does not count when its request fails", async () => {
+		const run = session();
+		await overtaken(run, () => {
+			run.incoming();
+			run.say({ role: "assistant", timestamp: Date.now() + 1, stopReason: "error", errorMessage: "529 overloaded" });
+			run.ctx.idle = true;
+		});
+		expect(run.notes).toHaveLength(1);
+	});
+
+	test("does not count when it starts nothing", async () => {
+		const run = session();
+		await overtaken(run, () => {
+			run.incoming();
+			run.ctx.idle = true;
+		});
+		expect(run.notes).toHaveLength(1);
+	});
+});
+
+test("OpenAI's bare block is a refusal and gets the session going again", async () => {
+	const { block, accept, notes, log } = session();
+	await block();
+	expect(notes).toHaveLength(1);
+	await accept();
+	expect(log).toMatchObject([{ outcome: "refused", category: "other", moves: ["again"] }, { outcome: "working" }]);
 });
 
 test("a category that is not a plain word is not passed on", () => {
