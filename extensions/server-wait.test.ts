@@ -78,7 +78,8 @@ function session(...running: Job[]) {
 }
 
 // Real time: the extension compares the CPU real processes used between two samples 10 s apart, which a fake clock
-// cannot advance. Every session runs at once and is read after both samples.
+// cannot advance. On a busy Mac a server's own start can fall between the first two, and the third decides. Every session runs at
+// once and is read a second after the wait only a server holds has ended.
 test("ends a wait only servers hold, once, and no other", async () => {
 	const only = session(server("only"));
 	const beside = session(server("beside"));
@@ -91,7 +92,8 @@ test("ends a wait only servers hold, once, and no other", async () => {
 	await beside.fire("tool_execution_start", { toolCallId: "b", toolName: "bash" });
 	for (const each of [only, beside, task, finite, notifying, over]) await each.fire("tool_execution_start", { toolCallId: "w", toolName: "wait" });
 	await over.fire("tool_execution_end", { toolCallId: "w" });
-	await Bun.sleep(14_000);
+	for (const until = Date.now() + 40_000; !only.sent.length && Date.now() < until; ) await Bun.sleep(100);
+	await Bun.sleep(1_000);
 
 	expect(only.sent).toEqual([expect.stringContaining("`only` (port ")]);
 	// Its command still runs beside the wait.
