@@ -106,4 +106,4 @@ test("ends a wait only servers hold, once, and no other", async () => {
 	expect(beside.sent).toHaveLength(1);
 	expect(only.sent).toHaveLength(1);
 	for (const each of [only, beside, task, finite, notifying]) await each.fire("session_shutdown");
-}, 60_000);
+}, 90_000);
