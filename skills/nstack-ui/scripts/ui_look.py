@@ -1,13 +1,15 @@
 #!/Library/Frameworks/Python.framework/Versions/3.14/bin/python3
 """One command that finishes a screen: shoot it at Nate's sizes, run the floors, put it beside what he has today.
 
-  ui_look.py --today TODAY [--url URL | --new PNG_OR_DIR] [--src DIR ...] [--seen FILE_OR_DIR ...] [--out DIR] [--about TEXT] [--allow RULE ...]
+  ui_look.py --today TODAY [--url URL | --new PNG_OR_DIR] --ask WORDS_OR_FILE [--src DIR ...] [--seen FILE_OR_DIR ...] [--out DIR] [--about TEXT] [--allow RULE ...]
 
 --url    a web page: shot headless at Mac 1440 x 900, Duo open 669 x 951 and closed 466 x 678, light and dark.
 --new    screenshots you already have (a native app: capture them with skill://ios-dev).
 --today  the screen he uses now: a URL, one picture or a folder. Name pictures of the same state alike in both
          folders, light ones with "light" in the name, and they are compared state by state.
---seen   screens of the same kind he has already judged, to rank among. Never tell the judges which he liked.
+--ask    what he asked for: his words, or the file with them. A BRIEF.md is read up to the notes core adds to it.
+--seen   other screens to rank among: the real app you worked beside, or ones he has judged. Never tell the judges
+         which he liked.
 --about  one neutral sentence on what the screen is for.
 
 It prints:
@@ -15,6 +17,8 @@ It prints:
   counts   controls, words and text colours visible on the first screen, new beside today (web only). Facts, no limit.
   rank     two models describe every screen, then rank them, dark and light, each in both orders, without being
            told which is new. The reasons that repeat are the ones worth acting on.
+  unasked  with --ask: what a reader who never saw your notes finds in the new screen that his words don't settle,
+           most surprising first, and anything that looks made up. Your own list only has the choices you noticed.
 
 A rank is a signal for the person building. On seven labs Nate had judged, this way of asking agreed with him about
 three pairs in four; asking one critic for a verdict agreed no better than chance. It never replaces his look.
@@ -45,6 +49,27 @@ or right, by region. No diplomacy, no padding. Do not use any tools.
 
 End with one line of JSON, best first, file names without extension, and for each the one change that would help most:
 {{"rank": ["a", ...], "fix": {{"a": "...", ...}}}}"""
+
+UNASKED = """Someone asked for a change to a screen he uses many times a day. His words, or the brief that quotes them:
+
+<ask>
+{ask}
+</ask>
+
+today.jpg is the screen he has now. new.jpg is what was made for him, one or more states or sizes side by side. You \
+don't know what the maker was thinking. Do not use any tools.
+
+Find the choices in new.jpg that neither his words nor today's screen settles, and that he would see or feel in ordinary \
+use: what was put first, what was taken away or moved, something new he didn't ask for, a word, an order, a color that \
+means something, a shape. Keep one only if he would notice it within a day and a designer with good taste could well \
+have gone the other way. Leave out what is too small for that, and anything his words already decide. His screens follow \
+the phone's light and dark setting, so a dark or light picture isn't a choice.
+
+Then look for content that seems made up: a name, number, date or claim that is in neither his words nor today's screen \
+and that he'd take as true.
+
+End with one line of JSON, the choice that would surprise him most first, plain short words he would use himself:
+{{"calls": [{{"what": "what it's about", "chose": "what new.jpg does", "other": "the strongest other way"}}], "made_up": ["..."]}}"""
 
 
 def shoot(url, out):
@@ -128,6 +153,40 @@ def sheet(files, dest):
     canvas.save(dest, quality=82)
 
 
+def ask_model(model, pictures, prompt):
+    """One call with pictures and nothing else: no tools, skills, rules or history."""
+    r = subprocess.run(["omp", "-p", "--model", model, "--no-session", "--no-skills", "--no-rules", "--no-context-files",
+                        "--no-tools", "--no-extensions", "--no-title", "--thinking", "medium", *[f"@{p}" for p in pictures], prompt],
+                       capture_output=True, text=True, timeout=900)
+    if r.returncode:
+        raise ValueError(r.stderr[-300:] or f"exit {r.returncode}")
+    return r.stdout
+
+
+def asked(value):
+    """His words, from the argument or a file. What core appends to a brief is about Nate in general, not this ask."""
+    p = pathlib.Path(value).expanduser()
+    try:
+        text = p.read_text() if p.is_file() else value
+    except OSError:  # words too long to be a file name
+        text = value
+    return text.split("\n## How Nate works")[0].strip()
+
+
+def unasked(model, ask, new, today):
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    try:
+        shutil.copy(new, tmp / "new.jpg")
+        shutil.copy(today, tmp / "today.jpg")
+        out = ask_model(model, [tmp / "today.jpg", tmp / "new.jpg"], UNASKED.format(ask=ask))
+        d = json.loads(re.search(r'\{\s*"calls".*\}', out, re.S).group(0))
+        return {"calls": [{k: c[k] for k in ("what", "chose", "other")} for c in d["calls"]], "made_up": d.get("made_up", [])}
+    except Exception as e:
+        return {"error": str(e) or type(e).__name__}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def rank(model, sheets, about, seed):
     names = sorted(sheets)
     random.Random(seed // 2).shuffle(names)
@@ -138,14 +197,10 @@ def rank(model, sheets, about, seed):
         alias = {f"screen{k + 1}": n for k, n in enumerate(names)}
         for a, n in alias.items():
             shutil.copy(sheets[n], tmp / f"{a}.jpg")
-        r = subprocess.run(["omp", "-p", "--model", model, "--no-session", "--no-skills", "--no-rules", "--no-context-files",
-                            "--no-tools", "--no-extensions", "--no-title", "--thinking", "medium",
-                            *[f"@{tmp / a}.jpg" for a in alias], ASK.format(about=about)],
-                           capture_output=True, text=True, timeout=900)
-        m = re.search(r'\{\s*"rank".*\}', r.stdout, re.S)
-        d = json.loads(m.group(0))
+        out = ask_model(model, [tmp / f"{a}.jpg" for a in alias], ASK.format(about=about))
+        d = json.loads(re.search(r'\{\s*"rank".*\}', out, re.S).group(0))
         order = [alias[a.removesuffix(".jpg")] for a in d["rank"]]
-        if r.returncode or sorted(order) != sorted(sheets):
+        if sorted(order) != sorted(sheets):
             raise ValueError(f"ranked {order}, not each version once")
         return order, {alias[a.removesuffix(".jpg")]: f for a, f in d.get("fix", {}).items()}
     except Exception as e:  # a failed judge is reported, never counted as a vote
@@ -159,6 +214,7 @@ def main():
     ap.add_argument("--url")
     ap.add_argument("--new")
     ap.add_argument("--today", required=True)
+    ap.add_argument("--ask")
     ap.add_argument("--seen", nargs="*", default=[])
     ap.add_argument("--src", nargs="*", default=[])
     ap.add_argument("--allow", nargs="*", default=[])
@@ -208,11 +264,21 @@ def main():
     roster = tomllib.loads(ROSTER.read_text())["agents"]
     about = f", for {a.about}" if a.about else ""
     jobs = [(j, s) for j in a.judges.split(",") for s in range(SHUFFLES)]
+    first = a.judges.split(",")[0]
     with cf.ThreadPoolExecutor(6) as ex:
+        cold = ex.submit(unasked, roster[first]["model"], asked(a.ask), versions[False]["new"], versions[False]["today"]) if a.ask else None
         res = dict(zip(jobs, ex.map(lambda k: rank(roster[k[0]]["model"], versions[k[1] >= 2], about, k[1]), jobs)))
     done = {k: v for k, v in res.items() if v[0]}
     failed = f" ({len(res) - len(done)} judges failed)" if len(done) < len(res) else ""
-    (out / "look.json").write_text(json.dumps({"floors": found, "counts": counts, "today": was, "looks": {f"{j}.{s}": {"rank": r, "fix": f} for (j, s), (r, f) in res.items()}}, indent=1))
+    (out / "look.json").write_text(json.dumps({"floors": found, "counts": counts, "today": was, "unasked": cold and cold.result(), "looks": {f"{j}.{s}": {"rank": r, "fix": f} for (j, s), (r, f) in res.items()}}, indent=1))
+    if not cold:
+        print("unasked  not read: pass --ask <his words or the brief>")
+    elif "error" in cold.result():
+        print(f"unasked  the reader failed: {cold.result()['error'][:200]}")
+    else:
+        print("unasked  what his words don't settle, most surprising first. Is each on your calls list, or too small for it?")
+        print(*[f"  {c['what']}: {c['chose']}  (or: {c['other']})" for c in cold.result()["calls"]], sep="\n")
+        print(*[f"  made up?  {m}" for m in cold.result()["made_up"]], sep="\n")
     if not done:
         sys.exit(f"ui_look: no ranking, every judge failed: {next(iter(res.values()))[1][:200]}")
     beat = sum(r.index("new") < r.index("today") for r, _ in done.values())

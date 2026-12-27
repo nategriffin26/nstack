@@ -14,7 +14,8 @@ For a screen, page or lab he will look at, this comes first. An assignment about
 A critic can't tell whether Nate will like a look. On seven labs he had already judged, critics couldn't tell the ones he liked from the ones he rejected, whatever this skill said. Comparing does carry information. So don't rule on the look; show the lead how it sits beside what he has:
 
 - Look before you read the brief, the code or the author's notes, at his sizes. In a lab, look at the designs it offers, not only the page around them.
-- Use the builder's own comparison (`look.json` and its pictures) when it covers this version. Otherwise run `~/Projects/nstack/skills/nstack-ui/scripts/ui_look.py` with today's screen. With nothing before it, compare with what it's for and what he pointed to.
+- Use the builder's own comparison (`look.json` and its pictures) when it covers this version. Otherwise run `~/Projects/nstack/skills/nstack-ui/scripts/ui_look.py` with today's screen and `--ask` his words. With nothing before it, compare with what it's for and what he pointed to.
+- Hold the builder's list of calls against the screen. Something he'd notice that he didn't ask for and isn't on the list is a finding, and so is content that looks made up. Whether the choice was right is his to say.
 - Report where it came, what is on it that isn't on today's, and the reasons that repeat, each with its place on the screen. The ranking isn't your verdict: models disagree about looks. **Rethink** needs something he would run into, such as text he can't read, the thing he opens it for being hard to find, or a presentation that hides what he's choosing between.
 
 ## What would hurt him

@@ -15,6 +15,10 @@ if os.environ.get("OMP_FAILS"): sys.exit(3)
 files = [a[1:] for a in sys.argv if a.startswith("@")]
 order = sorted(files, key=lambda f: -Image.open(f).convert("L").getpixel((1, 1)))
 names = [os.path.basename(f)[:-4] for f in order]
+if "<ask>" in sys.argv[-1]:
+    seen = "the brief" if "wants it calmer" in sys.argv[-1] and "his rules" not in sys.argv[-1] else "something else"
+    print("prose", json.dumps({{"calls": [{{"what": "Clock", "chose": "top right", "other": "top left"}}], "made_up": [f"read {{seen}} with {{' and '.join(names)}}"]}}))
+    sys.exit()
 if os.environ.get("OMP_DROPS"): names = names[:-1]
 print("words first", json.dumps({{"rank": names, "fix": {{n: "fix " + n for n in names}}}}))
 """
@@ -100,6 +104,18 @@ class Look(unittest.TestCase):
         r = self.look("--new", self.picture("n/a.png"), "--today", self.picture("t/a.png"))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("every judge failed", r.stderr)
+
+    def test_a_reader_sees_his_words_and_both_screens_and_lists_what_they_dont_settle(self):
+        brief = self.dir / "BRIEF.md"
+        brief.write_text("He wants it calmer.\n\n## How Nate works (from Dross's notes)\n- his rules\n")
+        r = self.look("--new", self.picture("n/a.png", grey=90), "--today", self.picture("t/a.png", grey=20), "--ask", brief)
+        self.assertIn("Clock: top right  (or: top left)", r.stdout)
+        self.assertIn("made up?  read the brief with new and today", r.stdout)
+        self.assertIn("unasked  not read", self.look("--new", self.picture("n/a.png"), "--today", self.picture("t/a.png")).stdout)
+
+    def test_a_long_ask_is_words_not_a_path(self):
+        words = "wants it calmer " * 200
+        self.assertEqual(ui_look.asked(words), words.strip())
 
     def test_bad_input_says_what_is_wrong(self):
         for args, said in ((["--today", "x"], "give --url"), (["--new", str(self.dir / "none"), "--today", "x"], "does not exist")):

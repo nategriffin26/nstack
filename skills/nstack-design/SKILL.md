@@ -5,7 +5,7 @@ description: "Shape a large ask into a one-page plan before anyone builds. Use f
 
 # nstack design
 
-Most failures in a large build happen before the first line of code: an assumed fact, a dropped keep, a wish treated as a requirement, taste built at full scale before Nate saw it, or a design too sprawling to verify. This skill produces the one-page shape that guides the build, following `skill://nstack` › Design.
+Most failures in a large build happen before the first line of code: an assumed fact, a dropped keep, a wish treated as a requirement, or a design too sprawling to verify. This skill produces the one-page shape that guides the build, following `skill://nstack` › Design.
 
 ## Ground
 

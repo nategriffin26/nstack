@@ -14,7 +14,7 @@ A worker changes the work in rounds; after each round, fresh judges from other c
 
 ## Not for
 - Reviewing a diff or plan for what to cut: `nstack-review`.
-- Choosing among new directions when the look is unsettled: Nate picks from previews (`skill://nstack` › Taste; Dross's design lab). Run the climb after his pick.
+- Choosing among new directions when the look is unsettled: he picks in a lab (`skill://lab`). Run the climb after his pick.
 - Building or polishing a screen without exemplars: `skill://nstack-ui`. A climb starts from a screen that has been through its checker and polish loop.
 - Work with a programmatic score (tests, an eval, a benchmark, a size budget): hill-climb that number directly; model judges add noise.
 
@@ -32,7 +32,7 @@ A worker changes the work in rounds; after each round, fresh judges from other c
 6. **Two judges steer, a third company is held out.** At least one steering judge comes from a company other than the worker's, because a same-family judge shares the worker's taste (proof run: an Opus worker, opus and sol steering). The default `opus,astra` gives an Opus worker Astra and an Astra worker Opus. A judge from a third company (gemini there) never steers and judges only the saved rounds at the end. When judges are slow, start each round with the fast judge alone and add the other once it stops finding gaps.
 7. **Each round: fix the strongest agreed gaps in the real source, recapture, look at it yourself, judge, commit, log.** Gaps both judges name and agreed `exemplar` verdicts come first; `split` verdicts are noise. A change must be one Nate would get in the real product, never a special case for the capture. One ledger row per round: changes, verdicts per judge, checks passed.
 8. **Stop at two rounds with no gain in agreed verdicts or checks, or when every steering verdict is a win or tie for two rounds.** Most of the gain comes in round 1 (proof run: checks 9 → 12 of 14, then about one more over seven rounds). A swing of about three checks between near-identical rounds is noise. Keep the best round, not the last.
-9. **Nate picks the finalist blind.** In a phone lab (`skill://nstack` › Taste and design), let him compare the current version and one or two finalists in shuffled order. No recommendation or preselection. Then show which is which, the exemplars, the before/after verdict table, and every change to a recorded pick as a choice. Send his picks to Dross through Done. Nothing merges until he picks.
+9. **Nate picks the finalist blind.** In a lab (`skill://lab`), let him compare the current version and one or two finalists in shuffled order. No recommendation or preselection. Then show which is which, the exemplars, the before/after verdict table, and every change to a recorded pick as a choice. Send his picks to Dross through Done. Nothing merges until he picks.
 
 ## What stays with Nate
 Choosing exemplars and canvas; approving the checks; any change to a recorded pick (the proof run's link-icon reversal came from a check, not from him); taste between two good versions; sound and music; motion feel; humour; brand fit and "is it mine"; the final pick. Judges disagreed with his own exemplar in the proof run and pulled every wide round toward ChatGPT's look; his pick is the guard against that drift.

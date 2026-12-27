@@ -13,8 +13,8 @@ for something Nate rejected in his own words (date it here) or a page that is ob
 | `heavy-pill` | a black, primary or ink-filled capsule on a chip or small button: `Capsule().fill(.black)` inside a background, `.background(Theme.ink, in: .capsule)` (theme names `black`, `primary`, `ink`, `label`), `.borderedProminent` tinted black in a capsule; `rounded-full bg-black`; a dark, bold, fully rounded control on a light page. The source rules cannot tell a chip from a toast, so a toast or a screen's main button trips them and takes an allow comment | source, DOM | heavy black pills read as vibe-coded (same); the ban covers chips and small buttons only, not a dark toast or a screen's main button (Nate, 2026-12-09) |
 | `placeholder-data` | Sarah Chen, Marcus Chen, John Doe, Jane Doe, Lorem ipsum, Acme Corp, `[Company Name]`, `{{token}}` in UI strings or on screen | source, shots, DOM | sample residue; the post's ban list. Test folders and `#Preview` blocks are skipped |
 | `shadcn` | a shadcn dependency or `components.json` | source | "Oh I don't like that let's revert" (2026-11-29) |
-| `zoom-disabled` | `user-scalable=no`, `maximum-scale=1` | web source | Vercel guidelines and Emil's mobile-native agree |
-| `transition-all` | `transition: all`, `transition-all` | web source | Vercel, Make Interfaces Feel Better and Emil agree |
+| `zoom-disabled` | `user-scalable=no`, `maximum-scale=1` | web source | [Vercel's guidelines](https://github.com/vercel-labs/web-interface-guidelines) and [Emil Kowalski's](https://github.com/emilkowalski/skills) mobile-native agree |
+| `transition-all` | `transition: all`, `transition-all` | web source | Vercel, [Make Interfaces Feel Better](https://github.com/jakubkrehel/make-interfaces-feel-better) and Emil agree |
 | `outline-removed` | `outline: none` in a file with no `:focus-visible` | web source | Vercel: never remove focus without a replacement |
 | `page-overflow` | content wider than the window at a Duo or Mac size | DOM | a broken page |
 | `text-overflow`, `text-occlusion`, `script-error`, `content-hidden-at-rest` | Impeccable's rules of those names | DOM | a broken page |
@@ -34,6 +34,8 @@ for something Nate rejected in his own words (date it here) or a page that is ob
 | `load-jump` | `<name>-t0.png` and `<name>.png` differ in more than 2% of pixels | the worker: is it data arriving, or the layout moving? |
 | `impeccable/<id>` | every other Impeccable rule (contrast, line length, tiny text, nested cards, side-tab, …) | the worker; Impeccable's own descriptions are in its registry |
 
+Impeccable is [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0). `ui_check.py` fetches one file of it, `crates/live/assets/detect-antipatterns-browser.js` at commit c0ae45fa57f093938c506571bb9de28b636353ca, checks its SHA-256 and keeps it in `~/.cache/nstack-ui/`. It makes no network request once on the page. Its CLI isn't used, because it can sign in, upload and check for updates.
+
 ## Exceptions
 
 - `--allow <rule>` drops a rule for a whole project when Nate chose the look it bans. Cite the pick where you call it. Known: nategriffin.dev's drawing-sheet title block and figure labels are uppercase and tracked by design (his SITE direction, 2026-11-03), so its checks run with `--allow caps-tracked`.
@@ -51,5 +53,5 @@ Source rules over five of his apps, one of them React Native: 4 FAILs, all `heav
 | `--shots` | text rules through Apple Vision OCR, load jump | same |
 | `--url` | none | own DOM rules and Impeccable's 62 |
 
-Not seen anywhere: concentric radii, optical alignment, motion feel, colour contrast in native screenshots. Those
-are the polish loop's and the judge's.
+Not seen anywhere: concentric radii, optical alignment, how it moves and answers a touch, colour contrast in native
+screenshots. Those take your own eye and hand (`feel.md`).

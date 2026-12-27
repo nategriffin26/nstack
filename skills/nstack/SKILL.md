@@ -19,11 +19,9 @@ Make reversible calls yourself. Show Nate the consequences of the real forks, in
 
 ### Taste and design
 
-Start with the question the view answers and what he has for it today. Make one whole version good to look at as a plain still, at real size with real material, before adding directions, motion or effects. It has to hold up on an ordinary day, the hundredth time, not only at first look. Remove what he already knows. Study real references and explore beyond them. For building or polishing the chosen UI use `skill://nstack-ui`.
+Anything he'll look at has to be worth looking at on an ordinary day, the hundredth time, and beat what he has now. Read `skill://nstack-ui` before designing or changing a screen or page, even slightly. It has what he turns down, how to work beside a real app, and how the choices you made for him reach him.
 
-A lab is where Nate shapes the design by trying it. Choose the medium for the decision. Let him try each alternative on the same real material, feel the difference and comment there. Put continuous controls on the thing they change. Explain the cause or tradeoff he can't see, never how to use the page.
-
-Read `skill://lab` before building a lab. One lab holds a decision until what he chose is built; a later round goes in the same lab. Keep the tapped choice still; a default isn't his vote.
+A lab is where he settles a look or a behavior by trying it. Read `skill://lab` before building one. A default isn't his vote.
 
 ## Design
 

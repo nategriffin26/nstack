@@ -5,39 +5,43 @@ description: Build or polish an app screen or web page UI for Nate, SwiftUI or w
 
 # UI
 
-## What he should have at the end
+A finished screen is one he likes looking at and gets what he came for from, on an ordinary day, the hundredth time. His complaints are most often that it jumps, lags or fights his finger, that it looks like a model made it, or that there is too much on it.
 
-A screen he likes looking at and gets what he came for from, on an ordinary day, the hundredth time. You can tell it's done when:
+His own words on taste, and what he has settled about an app: `scripts/his_taste.py [app]`. Skip it if your brief already carries them.
 
-- It's better than today's version beside it, at the same size, as a still picture. Most of what he has said about finished screens is that there is too much on them or that they're ugly, so if yours has more on it than today's, know why.
-- What he opens it for is the biggest, clearest thing. The rest is quieter or gone.
-- It explains itself: titles, data and controls. "Interfaces should be self explanatory by their nature." Where a sentence explains how to use it, change the design and delete the sentence.
-- It holds with real and worst-case data (long names, zero, one, many, the largest numbers, loading, offline, an error), light and dark, on the closed Duo (466 × 678), the open Duo (669 × 951) and the Mac where it runs.
-- It moves like the platform, keeps its place under his finger, and belongs to its own app.
+## Before you draw
 
-Look, palette, type, layout, density, motion and how bold to go are yours. He wants creative work, "not overly prescriptive".
+**Name what he opens it for.** One thing, in plain words. It gets the size, the contrast and the best place on the screen. The rest is quieter, a tap away, or gone. If yours has more on it than today's, know why.
 
-## What he has rejected
+**Decide whether it's a tool or a showpiece.** Money, chat, a list, a reader are tools: plain, quick, real numbers, no scene or metaphor to decode. Their beauty is in the type, the spacing, the color and how they respond. An orb, a wallpaper, a visualization or a film is made to be watched, so go further than feels safe and show him several that differ in kind. A showpiece inside a tool keeps to its place.
 
-`scripts/ui_check.py` fails on these: eyebrow labels, all-caps letter-spaced labels, heavy black or filled pills on chips and small buttons, placeholder people or text, a shadcn dependency, and on the web a disabled zoom, `transition: all`, a missing focus style, overflow and clipped text. A look he picked is allowed with `--allow <rule>` and his pick cited; a false match with `ui-check: allow <rule> <why>` at the source. `references/checker.md` has the source of each.
+**Work beside a real one.** Choose the shipping app that does this job best: the one he named, the look his app already has, or your own pick. Get its actual screens (`scripts/see_app.py "<app>"` saves its App Store pictures) and keep them in view. Take what makes it work: what is biggest, how few type sizes, how much air, what it leaves out. Leave its brand. For chat, a native iPhone app or a reading page, his saved styles are measured already (`skill_get`: `styles/grok-bot`, `styles/apple-ios`, `styles/stripe-press`); `skill://extract-taste` measures another. For a showpiece, the real thing is a material, an instrument or footage.
 
-## Start from something real
+**Write the style down before the first screen**, where the app keeps its theme: type sizes and their jobs, what each color means, spacing, corners, how things move. An app that has a style keeps it, built from its own parts. Every screen draws from it, light and dark. When he says to pick a style, pick one and hold to it.
 
-His exemplar, the app's own theme, or a saved style (`skill_get` for `styles/apple-ios`, `styles/grok-bot`, `styles/stripe-press`); measure a named reference with `skill://extract-taste`. Build in the app's own system: SwiftUI primitives and its theme, or the project's existing CSS. Seed the real app with real-shaped data on a local server, never a deployed one or his real records.
+Within that, the look is yours.
+
+## While you build
+
+- It explains itself: titles, data and controls. Where a sentence explains how to use it, change the design and delete the sentence.
+- Use real-shaped content on a local server, never a deployed one or his real records. It holds with long names, zero, one, many, the largest numbers, loading, offline and an error, on the closed Duo (466 × 678), the open Duo (669 × 951) and the Mac where it runs. On the web, every control has a name and works from the keyboard too.
+- Read `references/feel.md` for anything he touches or watches change. A still picture can't show it, so use the thing yourself and step through a recording.
+- `references/pill-buttons.md` shapes pills; `references/plus-lighter.md` is for dimmed text over dark, tinted or colored fills.
+
+## The calls you make for him
+
+His ask never settles everything. Each time you choose something he will see or feel that he didn't ask for, add it to `calls.json` then, with what else it could have been. By the end you won't remember it as a choice.
+
+Show him only the few he would notice in ordinary use, where someone with good taste could have gone the other way, the most surprising first. Something he used that is no longer there is one. The rest are yours, code included, and a small change may have none.
+
+Take the same picture with the other choice in place. If the other one is better, ship that. A still can't show how something moves: put both in the build and tell him how to switch. `~/Projects/context-projects/labs/_shared/calls.py calls.json` (`-h` for the format) makes the page he gets: his screen, with each call switching it in front of him. Report its link; don't list the calls again. In a lab, they go in the lab. A helper hands its list to the lead.
 
 ## Finish with one command
 
-    scripts/ui_look.py --today <his current screen> (--url <page> | --new <screenshots>) [--src <changed folders>] [--about "<what the screen is for>"]
+    scripts/ui_look.py --today <his current screen> (--url <page> | --new <screenshots>) --ask <his words or the brief> [--src <changed folders>] [--seen <the real app's screen>]
 
-It shoots a web page at his sizes, from the first drawn frame to the finished one, and runs the floors on the page, the pictures and the source. It counts what is on the first screen, and has two models describe and rank your screen beside today's without knowing which is new. For a native app, capture each state with `skill://ios-dev` in light and dark, the first frame as `<name>-t0.png`, and give the same state the same name in both folders. Include the worst-case states. Fix every failure and decide each flag; a flagged line that explains the interface goes, unless the screen can't be understood without it. Read the reasons that repeat, look at both pictures yourself, change what is worse, and run it again. When today's keeps winning, find out why before he sees yours. If you still think yours is better, show both and say what the judges liked about today's. The ranking is a signal; his eye decides.
+It shoots a web page at his sizes and checks for what he has banned (`references/checker.md`: each rule and its source; `--allow <rule>` when he picked it). It counts what is on the first screen. Two models describe and rank your screen beside today's without knowing which is new. A fresh one, shown only his words and the two screens, lists the choices he didn't ask for and anything that looks made up; add the ones you missed to your calls. For a native app, capture each state with `skill://ios-dev` in light and dark, the first frame as `<name>-t0.png`, the same state named alike in both folders.
 
-Then show him: before and after at each size, and anything you couldn't capture.
+Fix every failure and decide each flag. Read the reasons that repeat, look at the pictures yourself, change what is worse and run it again. If today's keeps winning, find out why before he sees yours. The ranking is a signal; his eye decides.
 
-For one small change (a label, a color, a spacing fix), run `scripts/ui_check.py` on the files and look yourself at the states it touches, at both Duo sizes. Skip the ranking.
-
-## References, for the part you are touching
-
-- `references/pill-buttons.md`: pill and capsule buttons ("use this for pills going forward").
-- `references/plus-lighter.md`: dimmed text and icons over dark, tinted or coloured fills.
-- `references/vendor/emilkowalski/`: motion (`review-animations.md`, `emil-design-eng.md`), layout shift, phone feel, and `break-ui-catalog.md` for worst-case values. `references/vendor/make-interfaces-feel-better/`: radii, optical alignment, numbers, press states. `references/vendor/web-interface-guidelines/`: keyboard, focus, forms. Written for the web; on SwiftUI take the idea, not the CSS.
-- `references/checker.md`: each rule, what it reads and why.
+Then give him before and after at each size, the calls page, and anything you couldn't capture. For one small change, run `scripts/ui_check.py` on the files and look at the states it touches yourself.
