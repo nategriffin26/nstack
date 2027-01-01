@@ -21,7 +21,9 @@ Make reversible calls yourself. Show Nate the consequences of the real forks, in
 
 Anything he'll look at has to be worth looking at on an ordinary day, the hundredth time, and beat what he has now. Read `skill://nstack-ui` before designing or changing a screen or page, even slightly. It has what he turns down, how to work beside a real app, and how the choices you made for him reach him.
 
-A lab is where he settles a look or a behavior by trying it. Read `skill://lab` before building one. A default isn't his vote.
+Use a lab only for taste, visuals or a choice he can't easily undo. Read `skill://lab` before building one. A default isn't his vote.
+
+For a reversible internal improvement, skip the lab. Ship behind a switch, name one metric and restore the previous behavior automatically if it misses. Rehearse the undo. Tell him in two sentences what changed and what would turn it off.
 
 ## Design
 

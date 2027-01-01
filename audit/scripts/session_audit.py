@@ -19,6 +19,8 @@ Usage:
   --since DATE    ignore sessions that started earlier
   --out DIR       run directory (default as above)
   --digests       also write the per-session digests into <out>/md/ (about 14 MB)
+  --include-sandboxes    include temporary workspaces, tests and replays (excluded by default)
+  --jobs FILE            JSON object mapping session IDs to origin, role and job_id
 
 User turns can include worker briefs. Bridge notifications are not user turns. Only successful read,
 write and edit calls establish skill and edit order; shell commands and autoloads do not. Subagent reads
@@ -44,6 +46,21 @@ LONG_RUN = re.compile(r"[A-Za-z0-9_\-+/=]{32,}")
 # These destinations are messages, settings or scratch space, not project files.
 NOT_A_FILE = re.compile(r"(?:xd|agent|proc|out|cfg|local)://")
 SKILL = re.compile(r"(?:skill://|(?:.*/)?skills/)([\w-]+)/SKILL\.md(?::raw)?|skill://([\w-]+)(?::raw)?")
+
+
+def identity(cwd, sid, job=None):
+    """Temporary roots take precedence over a copied parent job's identity."""
+    path = os.path.normpath(cwd or "")
+    owner = path.startswith(OWNERS)
+    path = path.removeprefix("/private") if path.startswith("/private/") else path
+    scratch = (path in ("/tmp", "/var/tmp") or path.startswith(("/tmp/", "/var/tmp/"))
+               or re.match(r"^/var/folders/[^/]+/[^/]+/T(?:/|$)", path))
+    job = job or {}
+    origin = job.get("origin") or ("routine" if owner else "nate")
+    if scratch and not owner and origin != "replay":
+        origin = "test"
+    return {"origin": origin, "role": job.get("role") or ("owner" if owner else "terminal"),
+            "job_id": job.get("job_id") or sid}
 
 
 def own_report(cwd, paths):
@@ -127,6 +144,7 @@ def parse(path):
                 s["end"] = ts
             if t == "session":
                 s["id"] = d.get("id"); s["cwd"] = d.get("cwd"); s["parent"] = d.get("parentSession")
+                s["job"] = {k: d.get(k) for k in ("origin", "role", "job_id")}
             elif t in ("title", "title_change"):
                 s["title"] = d.get("title")
             elif t == "compaction":
@@ -240,6 +258,7 @@ def summarize(item, digests):
     users = [e for e in r["events"] if e[0] == "user"]
     st, en = iso(r["start"] or ""), iso(r["end"] or "")
     rec = {
+        "session_id": r["id"], **identity(r["cwd"], r["id"] or os.path.basename(f), r.get("job")),
         "key": f"{src}__{proj}__{os.path.basename(f)[:-6]}",
         "source": src, "project": proj, "file": f, "cwd": r["cwd"], "title": r["title"],
         "start": r["start"], "end": r["end"],
@@ -425,11 +444,18 @@ def main():
     ap.add_argument("--split", action="append", default=[], metavar="YYYY-MM-DD")
     ap.add_argument("--since", default="", metavar="YYYY-MM-DD")
     ap.add_argument("--out")
+    ap.add_argument("--jobs", metavar="FILE")
+    ap.add_argument("--include-sandboxes", action="store_true")
     ap.add_argument("--digests", action="store_true")
     args = ap.parse_args()
     splits = sorted(args.split)
     for d in splits + ([args.since] if args.since else []):
         date.fromisoformat(d)
+    jobs = {}
+    current = os.path.join(HOME, ".dross", "core", "factory", "jobs.json")
+    if args.jobs or os.path.isfile(current):
+        with open(args.jobs or current) as f:
+            jobs = json.load(f)
     out = run_dir(args.out)
     items = list(roots())
     print(f"{len(items)} root sessions", file=sys.stderr)
@@ -437,6 +463,10 @@ def main():
     recs, followups = [], {}
     with ProcessPoolExecutor(max_workers=10) as ex:
         for rec, md, fu in ex.map(summarize, items, repeat(args.digests), chunksize=4):
+            if job := jobs.get(rec["session_id"]):
+                rec.update(identity(rec["cwd"], rec["session_id"], job))
+            if not args.include_sandboxes and rec["origin"] in ("test", "replay"):
+                continue
             recs.append(rec)
             followups[rec["key"]] = fu
             if md is not None and (rec["start"] or "")[:10] >= args.since:

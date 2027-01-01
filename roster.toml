@@ -2,13 +2,13 @@
 
 [roles.author]
 title = "Default author"
-does = "implementation, cross-file refactoring, frontend, product writing and synthesis"
+does = "chat and everything Nate sees, hears or uses, including user-facing fixes, writing and research synthesis. Use this author for mixed or unclear work"
 agents = ["opus"]
 
 [roles.systems]
-title = "Hard systems work"
-does = "complex debugging, concurrency, performance, invariants, security, large migrations, reverse engineering, computer and browser use; not anything visual, which goes to taste-critical work"
-agents = ["opus"]
+title = "Internal systems"
+does = "debugging, performance, migrations, security and infrastructure behind the scenes. Anything user-facing goes to the default author"
+agents = ["astra"]
 
 [roles.taste]
 title = "Taste-critical work"
@@ -21,9 +21,9 @@ does = "one fresh `skill://nstack-review` verdict on another model family's work
 agents = ["astra", "astra-xhigh", "opus", "opus-xhigh"]
 
 [roles.implementer]
-title = "Medium and easy tasks"
-does = "bounded features, fixes, refactors, tests, scripts and debugging in a known area; hard, open-ended, taste-critical or one-way-door work goes to the default author or the hard systems agent"
-agents = ["sonnet"]
+title = "Internal maintenance and unattended work"
+does = "maintenance, tests, automation and unattended builds that change nothing Nate sees. A visible result or fix still goes to the default author"
+agents = ["astra"]
 
 [roles.reader]
 title = "Bulk reading"
@@ -65,28 +65,27 @@ model = "openai-codex/gpt-6.3-astra"
 label = "GPT-6.3 Astra"
 family = "openai"
 thinking = "high"
-note = "builds only when Nate names it"
 
 [agents.astra-medium]
 model = "openai-codex/gpt-6.3-astra"
 label = "GPT-6.3 Astra (medium)"
 family = "openai"
 thinking = "medium"
-note = "only when Nate names Astra on medium"
+note = "bounded internal work that genuinely needs only medium"
 
 [agents.astra-xhigh]
 model = "openai-codex/gpt-6.3-astra"
 label = "GPT-6.3 Astra (xhigh)"
 family = "openai"
 thinking = "xhigh"
-note = "builds only when Nate names Astra and the job is hard or open-ended"
+note = "hard or open-ended internal work that needs xhigh"
 
 [agents.sonnet]
 model = "anthropic/claude-sonnet-5-6"
 label = "Claude Sonnet 5.6"
 family = "anthropic"
 thinking = "medium"
-note = "fast"
+note = "when Nate asks for Sonnet"
 
 [agents.sol]
 model = "openai-codex/gpt-6.1-sol"

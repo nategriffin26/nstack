@@ -41,7 +41,7 @@ Each question comes with a recommended default, and work that does not depend on
 | `skills/nstack-ui` | building or polishing an app screen or web page | What a finished screen is, what I have rejected, and one command, `scripts/ui_look.py`: it shoots the page at iPhone Duo and Mac sizes, runs `scripts/ui_check.py` (refuses the patterns I have rejected; SwiftUI source, screenshots through OCR, and rendered pages through [Impeccable](https://github.com/pbakaus/impeccable)'s detector), counts what is on the first screen, has two models rank it blind beside the current one, and has a third, who sees only my words and the two screens, list the choices I didn't ask for. `see_app.py` fetches a real app's screens to work beside; `his_taste.py` prints my own words on taste from private notes. Its motion values come from Emil Kowalski's skills and Jakub Krehel's Make Interfaces Feel Better (MIT, linked in `references/feel.md`) |
 | `skills/nstack-climb` | when work should match or beat chosen exemplars | Rounds judged blind by fresh models from other companies against your exemplars; `scripts/judge.py` runs judges via `omp -p` |
 | `skills/nstack-grill` | explicit only (`/nstack grill`, hidden from auto-router) | Short rounds of numbered questions to align before building |
-| `skills/nstack-zoom-out` | explicit only (`/nstack zoom-out`, hidden from auto-router) | Finds the goal in the original conversations, compares whole designs on the same real problem and shows what each would change in a lab |
+| `skills/nstack-zoom-out` | explicit only (`/nstack zoom-out`, hidden from auto-router) | Finds the goal in the original conversations and compares whole designs on the same real problem |
 | `skills/nstack-formal` | when asked to formally verify or model-check (`/nstack formal`) | Formal verification of the highest-risk promise in a repo, left as a one-command check |
 | `skills/nstack-skills` | before writing, updating, merging, or retiring a skill | When a skill earns its keep, routing-ready descriptions, body bar, and `skill-eval` check |
 | `skills/schematic-figure`, `skills/patent-drawing` | drawing a schematic, concept figure, block diagram or patent sheet | [LGW Lab's](https://github.com/lgwrightlab/schematic-figure) vendored skills (MIT, see `skills/schematic-figure/UPSTREAM.md`) |
@@ -71,7 +71,7 @@ Each question comes with a recommended default, and work that does not depend on
 | `/nstack formal [area]` | Formally verifies the riskiest promise in the repo or named area; `formal maintain` resyncs an existing check |
 | `/nstack correct <mistake>` | Fixes a recurring mistake in structure (type, lint check, or test), proven against a real past instance |
 | `/nstack simplify [area]` | Makes an area's code smaller without changing what it does, one commit per change, with the files touched per commit recorded for the next pass |
-| `/nstack zoom-out [project]` | Runs the master prompt on a project. What would still be wrong if every proposed fix worked? Returns a short message and a lab where you can try the strongest alternatives. |
+| `/nstack zoom-out [project]` | Runs the master prompt on a project. What would still be wrong if every proposed fix worked? Use a lab for taste, visuals or decisions that are hard to undo. |
 | `/brief <request>` | A briefing agent investigates first and writes the prompt: your words quoted, the facts and decisions that bear on them, the questions only you can answer, and what done looks like |
 
 ## Asking well
@@ -118,7 +118,7 @@ mkdir -p ~/.local/share/fluidaudio && cp -R .build/release/{fluidaudiocli,*.bund
 
 Its models (Parakeet TDT 0.6B v3, CC-BY-4.0; Nemotron 3 diarization, OpenMDW-1.1) download to `~/Library/Application Support/FluidAudio` on first use. The measurements behind each choice (Dec 2, 2026) are in the `extract-text` skill.
 
-omp's own agent settings decide which roster agents are on and which model each runs: the installer leaves out of the routing any agent omp has switched off or whose model is not in `omp models`, names a pinned model as omp runs it, and says so when it does. On a different setup, edit `roster.toml` to models you have.
+With Dross, choose models in Settings › Models. It writes the roster, omp's default and agent overrides together. The installer leaves out agents that omp has switched off or whose models are unavailable. On a standalone setup, edit `roster.toml` to use models you have. If omp pins a different model, the installer reports it and shows what actually runs.
 
 ## Make it yours
 

@@ -100,6 +100,23 @@ class AuditCase(unittest.TestCase):
 
 
 class Audit(AuditCase):
+    def test_production_excludes_sandboxes_and_replays_even_in_digests(self):
+        for i, cwd in enumerate(("/tmp/lab", "/private/tmp/lab", "/var/folders/aa/x/T/test", "/tmpfiles", "/work")):
+            self.add_session(str(i), [user("initial"), assistant([], 1.0, str(i))], cwd=cwd)
+        jobs = os.path.join(self.tmp.name, "jobs.json")
+        with open(jobs, "w") as f:
+            json.dump({"4": {"origin": "replay"}, "3": {"origin": "worker", "job_id": "w", "role": "build"}}, f)
+        for extra, count in [([], 1), (["--include-sandboxes"], 5)]:
+            out = os.path.join(self.tmp.name, f"out-{count}")
+            result = self.run_audit("--jobs", jobs, "--out", out, "--digests", *extra)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(os.path.join(out, "sessions.jsonl")) as f:
+                rows = [json.loads(line) for line in f]
+            self.assertEqual(sum(r["total_cost_dedup"] for r in rows), count)
+            self.assertEqual(len(os.listdir(os.path.join(out, "md"))), count)
+            worker, = [r for r in rows if r["origin"] == "worker"]
+            self.assertEqual((worker["job_id"], worker["role"]), ("w", "build"))
+
     def test_help_prints_usage_and_writes_nothing(self):
         """Bug: asking for help runs the audit and overwrites the last output."""
         self.add_session("s1", [user("go"), assistant([edit_file()])])

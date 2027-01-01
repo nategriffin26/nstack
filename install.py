@@ -17,7 +17,7 @@ What it manages:
   ~/.omp/agent/AGENTS.md                  the "Subagent routing" section, generated from roster.toml
   ~/.omp/agent/RULES.md                   marked block from omp-rules.md (always applied by omp)
 
-roster.toml is nstack's only model input; Dross Settings › Models edits its agents' models. Rerun this script to render it.
+Dross Settings › Models renders roster.toml and omp's model overrides together. Run this script to install the roster.
 local/backups/baseline/ keeps the original of each path when first replaced, even if a later install adds it.
 Later installs also write dated backups. Uninstall restores the originals and archives the baseline.
 """
@@ -161,7 +161,7 @@ def routing(r):
     eff = effective(r)
     lines = [ROUTING_HEADING, "",
              "Spawn subagents only through these agents with the `task` tool, and set `agent` on every task item. "
-             "Never use another model or provider unless Nate names it"
+             "Nate's explicit pick wins. Otherwise use these roles, including for fixes"
              + ("; this applies to nested delegation too." if eff.nests else "."), "",
              "## Roles", ""]
     for role in ROLES:
@@ -532,7 +532,7 @@ def omp_notices(r):
         if name in eff.off:
             lines.append(f"NOTE {name} is switched off in omp (task.disabledAgents); routing leaves it out")
         if eff.model[name] != a["model"]:
-            lines.append(f"NOTE {name} is pinned in omp to {eff.model[name]} (task.agentModelOverrides); routing names that model")
+            lines.append(f"NOTE {name} is pinned in omp to {eff.model[name]} (task.agentModelOverrides); use Dross Settings › Models to reconcile it")
         if name in eff.unavailable:
             lines.append(f"WARN {name}'s model {eff.model[name]} is not in omp's catalog (`omp models`); routing leaves it out")
     return lines
@@ -553,7 +553,7 @@ def config_warnings(r):
         if not isinstance(value, str) or not value.strip() or value.startswith("@") or (role == "advisor" and not advisor_on):
             continue
         if THINKING_SUFFIX.sub("", value.strip()) not in used:
-            warnings.append(f"config.yml modelRoles.{role} is {value}, a model no roster agent uses; change it with /model")
+            warnings.append(f"config.yml modelRoles.{role} is {value}, a model no roster agent uses; check Dross Settings › Models")
     return warnings
 
 
