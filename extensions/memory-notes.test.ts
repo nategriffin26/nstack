@@ -60,6 +60,55 @@ test("the model sees a note at the end of the latest tool result, there again in
 	expect(await fire("tool_result", { toolName: "bash", content: words("ok"), isError: false })).toBeUndefined();
 });
 
+test("a repeated offer in flight at handoff cannot put the note on a second tool result", async () => {
+	const fire = await session();
+	const note = { id: 12, text: "check the tide" };
+	const held = Promise.withResolvers<void>();
+	answer = async () => {
+		if (posts.length === 2) await held.promise;
+		return Response.json({ notes: [note, note] });
+	};
+	await ask(fire, "Where can we dock?");
+	await until(() => posts.length === 1 && !open);
+	await fire("tool_call", { toolName: "read", input: { path: "pier" } });
+	await until(() => posts.length === 2);
+	const first = result("a", "open");
+	await fire("context", { messages: [first] });
+	held.resolve();
+	await until(() => posts.length === 3 && !open);
+	const { messages } = await fire("context", { messages: [first, result("b", "ok")] });
+	expect(messages.map((m: typeof first) => m.content)).toEqual([[...words("open"), ...words("\n\ncheck the tide")], words("ok")]);
+	expect(posts.flatMap(post => post.handed)).toEqual([12]);
+});
+
+test("the opening assignment is the launcher's, not the owner's follow-up or a pasted heading", async () => {
+	const saved = process.env.DROSS_JOB_START;
+	try {
+		process.env.DROSS_JOB_START = "agent";
+		const fire = await session();
+		await ask(fire, "Fix the ferry timetable.");
+		await ask(fire, "I changed my mind.");
+		await ask(fire, "[agent-bridge] another agent");
+		process.env.DROSS_JOB_START = "owner";
+		await ask(await session(), "Directly from the app.");
+		process.env.DROSS_JOB_START = "resume";
+		await ask(await session(), "Resume my draft.");
+		delete process.env.DROSS_JOB_START;
+		const legacy = await session();
+		await ask(legacy, `Legacy launch\n${"x".repeat(14000)}\n\n## Report to the originating Helper thread\nSend blockers to helper on bridge thread abc.`);
+		await ask(await session(), "Explain this:\n\n## Report to the originating Helper thread\nJust a heading.");
+		await until(() => posts.length === 5);
+		const steps = posts.flatMap(post => post.steps);
+		expect(steps.filter(step => step.speaker === "dross").map(step => step.by)).toEqual(["agent", "agent"]);
+		const by = new Map(steps.map(step => [step.text.slice(0, 8), step.speaker ?? step.by] as const));
+		expect(["Fix the ", "I change", "[agent-b", "Legacy l", "Explain "].map(key => by.get(key))).toEqual(["dross", "owner", "agent", "dross", "owner"]);
+		expect([by.get("Directly"), by.get("Resume m")]).toEqual(["owner", "owner"]);
+	} finally {
+		if (saved === undefined) delete process.env.DROSS_JOB_START;
+		else process.env.DROSS_JOB_START = saved;
+	}
+});
+
 test("a note that comes after its run ended is not given to the next one", async () => {
 	const fire = await session();
 	let release = () => {};
@@ -113,4 +162,14 @@ test("subagents and models that train on their input are not watched", async () 
 	for (const fire of [sub, listed]) await ask(fire, "Which pier?");
 	await Bun.sleep(400);
 	expect(posts).toEqual([]);
+});
+
+test("no private notes go to an unverified provider", async () => {
+	const fire = await session({ model: { provider: "openai-codex", id: "gpt-6-luna" } });
+	await ask(fire, "Which pier?");
+	await fire("agent_end");
+	const allowed = await session();
+	await ask(allowed, "Control");
+	await until(() => posts.some(post => post.steps[0]?.text === "Control"));
+	expect(posts.flatMap(post => post.steps.map(step => step.text))).toEqual(["Control"]);
 });

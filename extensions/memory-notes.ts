@@ -22,7 +22,7 @@ const GATHER_MS = 250;
 const REPLY_MS = 3000;
 const RETRY_MS = 60_000;
 
-export interface Step { at: string; kind: "ask" | "say" | "call" | "result"; by?: "owner" | "agent"; tool?: string; text: string; error?: boolean }
+export interface Step { at: string; kind: "ask" | "say" | "call" | "result"; by?: "owner" | "agent"; speaker?: "dross"; tool?: string; text: string; error?: boolean }
 interface Note { id: number; text: string }
 interface About { project: string; title?: string; cwd: string; root?: string }
 interface Session {
@@ -30,6 +30,8 @@ interface Session {
 	run: string;
 	steps: Step[];
 	notes: Note[];
+	/** An answer in flight at handoff may still contain an acknowledged note. */
+	offered: Set<number>;
 	handed: number[];
 	/** Notes the model has been shown, by the tool call whose result carries them: every later request shows them there too. */
 	shown: Map<string, string>;
@@ -72,7 +74,9 @@ export default function memoryNotes(pi: ExtensionAPI): void {
 	const training = trainingModels();
 	let quietUntil = 0;
 
-	const watched = (ctx: ExtensionContext): boolean => training !== undefined && ctx.agent?.kind !== "sub" && !trainsOnInputs(ctx.model, training);
+	// The private-input policy on the Luna login isn't confirmed. Treat that as an exclusion, not as proof of training.
+	const watched = (ctx: ExtensionContext): boolean => training !== undefined && ctx.agent?.kind !== "sub" && !!ctx.model &&
+		!/\bluna\b/i.test(ctx.model.id) && !trainsOnInputs(ctx.model, training);
 
 	const aboutOf = (ctx: ExtensionContext): About => {
 		const manager = ctx.sessionManager as unknown as { getSessionName?(): string | undefined; getHeader?(): { parentSession?: string } | null | undefined };
@@ -95,7 +99,11 @@ export default function memoryNotes(pi: ExtensionAPI): void {
 			});
 			if (!reply.ok) throw new Error(String(reply.status));
 			const { notes } = (await reply.json()) as { notes: Note[] };
-			if (session.run === run) session.notes.push(...notes.filter(note => !session.notes.some(had => had.id === note.id)));
+			if (session.run === run) for (const note of notes) {
+				if (session.offered.has(note.id)) continue;
+				session.offered.add(note.id);
+				session.notes.push(note);
+			}
 		} catch {
 			quietUntil = Date.now() + RETRY_MS;
 		} finally {
@@ -113,7 +121,7 @@ export default function memoryNotes(pi: ExtensionAPI): void {
 		const id = ctx.sessionManager.getSessionId();
 		let session = sessions.get(id);
 		if (session) session.about = aboutOf(ctx);
-		else sessions.set(id, (session = { run: randomUUID(), steps: [], notes: [], handed: [], shown: new Map(), about: aboutOf(ctx), posting: false }));
+		else sessions.set(id, (session = { run: randomUUID(), steps: [], notes: [], offered: new Set(), handed: [], shown: new Map(), about: aboutOf(ctx), posting: false }));
 		session.steps.push({ at: new Date().toISOString(), ...step, text: clip(step.text) });
 		soon(id, session);
 	};
@@ -132,7 +140,17 @@ export default function memoryNotes(pi: ExtensionAPI): void {
 			const message = event.message as unknown as Message;
 			const text = wordsOf(message.content).trim();
 			if (!text) return;
-			if (message.role === "user") add(ctx, { kind: "ask", by: text.startsWith("[agent-bridge]") ? "agent" : "owner", text });
+			if (message.role === "user") {
+				// The launcher types the opening brief in the editor. Identify it before clipping its report footer.
+				const first = !sessions.has(ctx.sessionManager.getSessionId());
+				const source = process.env.DROSS_JOB_START;
+				const launched = first && (source ? source === "agent" :
+					/\n\n## Report to the originating [^\n]+ thread\n(?:Your bridge address is registered by omp\. )?Send blockers (?:immediately )?to \S+ on bridge thread \S+/.test(text) ||
+					text === "Read BRIEF.md in this folder and do it. Follow its finish contract.");
+				const bridge = text.startsWith("[agent-bridge]");
+				// Older watchers read only by; they must still accept the post and know this isn't the owner.
+				add(ctx, { kind: "ask", by: bridge || launched ? "agent" : "owner", speaker: launched && !bridge ? "dross" : undefined, text });
+			}
 			else if (message.role === "assistant") add(ctx, { kind: "say", text });
 		});
 	});
@@ -156,7 +174,9 @@ export default function memoryNotes(pi: ExtensionAPI): void {
 			const last = messages.at(-1);
 			// A note waits for a request that follows a tool result: mid-work, and beside other data.
 			if (session.notes.length && last?.role === "toolResult" && last.toolCallId && Array.isArray(last.content)) {
-				session.shown.set(last.toolCallId, session.notes.map(note => note.text).join("\n\n"));
+				const previous = session.shown.get(last.toolCallId);
+				const added = session.notes.map(note => note.text).join("\n\n");
+				session.shown.set(last.toolCallId, previous ? `${previous}\n\n${added}` : added);
 				session.handed.push(...session.notes.splice(0).map(note => note.id));
 				soon(id, session);
 			}
@@ -172,6 +192,7 @@ export default function memoryNotes(pi: ExtensionAPI): void {
 			if (!session) return;
 			void post(id, session, true);
 			session.notes = [];
+			session.offered.clear();
 			session.run = randomUUID();
 		});
 	});

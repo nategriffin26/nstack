@@ -283,6 +283,7 @@ def links():
     """(installed path, repo source) for every symlink nstack owns."""
     return ([(SKILLS / p.name, p) for p in sorted((REPO / "skills").iterdir()) if (p / "SKILL.md").is_file()]
             + [(COMMANDS / p.name, p) for p in sorted((REPO / "commands").glob("*.md"))]
+            + [(OMP / "worker.md", REPO / "worker.md")]
             + [(EXTENSIONS / p.name, p) for p in sorted((REPO / "extensions").glob("*.ts")) if not p.name.endswith(".test.ts")]
             + [(LOCAL_BIN / "web", REPO / "tools" / "web.py"), (LOCAL_BIN / "skill-eval", REPO / "tools" / "skill_eval.py"),
                (LOCAL_BIN / "skill-use", REPO / "tools" / "skill_use.py"),
